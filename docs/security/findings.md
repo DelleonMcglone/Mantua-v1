@@ -158,7 +158,7 @@ The previous fee-band statements in this file and in `sign-off.md`
 
 **Component:** risk status, `server/src/lib/risk/status-read.ts`, on the P&L of `server/src/lib/pnl/position-pnl.ts`
 **Severity:** Medium (proposed; the founder has not rated it)
-**Status:** Open
+**Status:** Fixed (`64f6773e`, PR #612, 2026-12-25)
 **Reporter:** independent review of PR #606 and PR #610
 **Reported:** 2026-12-24
 **Correction:** the loss limits recognize each loss once, when it is learned, and no gain without a buyer or a stored payout ([Task 026](../tasks/026-drawdown-risk-reporting.md)); tests in `server/src/lib/paper-trading/loss-limit-unpaid-db.test.ts`
@@ -187,8 +187,27 @@ losing position still open:
 Count such a position in the loss limits at a value that does not hide the loss,
 with tests for an emptied book, a closed market, and the later payout or void.
 
-### Restriction while open
+### Resolution
+
+Fixed under the founder's two accounting decisions of 2026-12-24, which Task 026
+documents. The independent reviewer approved the commit merged; the full test suite
+and all six CI checks passed on it. Production was checked after the deployment: the
+app and its database answered, and trading status was live.
+
+Known limits, none of which reopens this finding:
+
+- A loss known only from a score with no record of when it arrived counts when the
+  payout is stored.
+- Within one contract, an old gain that has not been counted can absorb a loss on
+  more of the same contracts bought today, while the whole position is at a gain and
+  somebody offers a price. Here the limits are less strict than before the fix.
+- Older and not part of this finding: a resting buy filled before midnight and booked
+  after it may show its loss in no daily reading (the week and the season count it),
+  and a period does not hold its first millisecond.
+
+### Restriction while it was open
 
 The founder's decision, 2026-12-24: the signed restart
 ([proposal](../risk/recovery-proposal.md)) may not rely on these loss limits until
-this finding is resolved and tested.
+this finding is resolved and tested. That condition is now met. The restart itself is
+not built and needs its own approval.
