@@ -14,7 +14,8 @@
   },
   "functions": {
     "api/index.ts": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "docs/{assistant,attribution,exposure,paper,portfolio,preview,risk,sizing,trade-quality,venues/fee-schedules,benchmarks/gate-011-2026-11-21,benchmarks/slate-009-2026-w11}/*.json"
     }
   },
   "redirects": [
