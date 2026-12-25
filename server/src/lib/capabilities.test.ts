@@ -114,7 +114,7 @@ void test("A1: an unknown audience is not an operator", () => {
 
 /** Every file that reads a switch, so a new reader is a reviewed change. */
 const READERS: readonly string[] = [
-  // Plan B2: the portfolio change in the operator's preview, and its two assistant tools
+  // Plans B2 and B3: what the preview and its assistant tools offer on top
   join("lib", "assistant", "tools.ts"),
   join("routes", "ops-preview.ts"),
   join("routes", "assistant.ts"),

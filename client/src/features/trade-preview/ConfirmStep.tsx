@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { restatement, type Preview } from "./preview-core.ts";
 
 /**
@@ -6,7 +6,8 @@ import { restatement, type Preview } from "./preview-core.ts";
  * side, size, price limit, total cost and maximum loss; a Pass needs the
  * box acknowledging the Pass and its reasons; a blocked preview shows why
  * and offers no confirmation. Editing the size or limit refreshes the
- * preview. Plain buttons: nothing is styled to push towards buying.
+ * preview. Plain buttons: nothing is styled to push towards buying. What
+ * follows a confirmation (plan B3's simulated routing) is given as children.
  */
 export function ConfirmStep({
   p,
@@ -14,12 +15,14 @@ export function ConfirmStep({
   onConfirm,
   onEdit,
   onAbandon,
+  children,
 }: {
   p: Preview;
   busy: boolean;
   onConfirm: (acknowledgePass: boolean) => void;
   onEdit: (edits: { size?: number; limitPrice?: number | null }) => void;
   onAbandon: () => void;
+  children?: ReactNode;
 }) {
   const [ack, setAck] = useState(false);
   const [size, setSize] = useState(String(p.input.size));
@@ -122,6 +125,7 @@ export function ConfirmStep({
       <button type="button" className={`${button} mt-3`} disabled={busy} onClick={onAbandon}>
         Leave without ordering
       </button>
+      {children}
     </section>
   );
 }

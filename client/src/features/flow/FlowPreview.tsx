@@ -3,6 +3,7 @@ import { ConfirmStep } from "../trade-preview/ConfirmStep.tsx";
 import { previewApi, type ConfirmResult } from "../trade-preview/preview-api.ts";
 import { expiryLine, withoutChange, type Preview } from "../trade-preview/preview-core.ts";
 import { PreviewSections } from "../trade-preview/PreviewSections.tsx";
+import { SimulatedRouting } from "../trade-preview/SimulatedRouting.tsx";
 import { usePortfolioChange } from "../trade-preview/use-portfolio-change.ts";
 
 /**
@@ -76,6 +77,7 @@ export function FlowPreview({
         {expiryLine(p, now)} Settings v{p.settingsVersion}.
       </p>
       <PreviewSections p={p} />
+      {result?.simulatedRouting && <SimulatedRouting opKey={opKey} previewId={p.id} />}
       {!result && (
         <ConfirmStep
           key={p.id}

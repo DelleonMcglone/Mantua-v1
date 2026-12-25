@@ -3,7 +3,7 @@ import type { Reply } from "../src/features/assistant/assistant-core.ts";
 import type { DecisionView, Watched } from "../src/features/flow/flow-core.ts";
 import { AT, SLATE, addStep as add, runStep, type FlowServer } from "./fixtures-flow-store.ts";
 import type { Preview } from "../src/features/trade-preview/preview-core.ts";
-import { PREVIEW } from "./fixtures-preview.ts";
+import { PREVIEW, ROUTING_RUN } from "./fixtures-preview.ts";
 
 /**
  * Task 033 — a stateful stand-in for the decisions API, the preview and the
@@ -13,7 +13,7 @@ import { PREVIEW } from "./fixtures-preview.ts";
  */
 export async function mockFlowApi(
   page: Page,
-  opts: { call?: string; preview?: Preview } = {},
+  opts: { call?: string; preview?: Preview; routing?: boolean } = {},
 ): Promise<FlowServer> {
   const s: FlowServer = { auth: [], confirms: 0, views: [] };
   const watch: Watched[] = [];
@@ -114,8 +114,19 @@ export async function mockFlowApi(
           const p = d.previews.at(-1);
           if (p) p.decision = "confirmed";
         }
-        return json(route, { status: "placed", orderId: "po-e2e-1", reasons: [] }, 201);
+        return json(
+          route,
+          {
+            status: "placed",
+            orderId: "po-e2e-1",
+            reasons: [],
+            ...(opts.routing ? { simulatedRouting: true } : {}),
+          },
+          201,
+        );
       }
+      if (opts.routing && path.endsWith("/routing"))
+        return json(route, { run: req.method() === "GET" ? null : ROUTING_RUN });
       return json(route, { preview: opts.preview ?? PREVIEW, decisions: [] });
     }
     if (path === "/api/ops/assistant") {

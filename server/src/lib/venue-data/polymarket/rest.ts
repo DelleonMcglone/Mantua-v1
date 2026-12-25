@@ -7,7 +7,7 @@
  * Books come from `POST /books` in batches well under the venue's 500.
  */
 
-import type { VenueCapabilities } from "../adapter.ts";
+import { POLYMARKET_CAPABILITIES } from "../venue-limits.ts";
 import { requestJson, type HttpDeps } from "../http.ts";
 import type { BookSnapshot, VenueContract } from "../model.ts";
 import { parseClobBook } from "./book.ts";
@@ -18,19 +18,6 @@ export const CLOB = "https://clob.polymarket.com";
 const PAGE = 100;
 const MAX_PAGES = 10;
 const GAME_SLUG = /^nfl-[a-z]{2,4}-[a-z]{2,4}-\d{4}-\d{2}-\d{2}$/;
-
-/**
- * Polymarket's capabilities. Staleness: the runner refreshes every book by
- * REST every 60 s, so a book unconfirmed for 120 s (two missed refreshes
- * and no stream message) is stale.
- */
-export const POLYMARKET_CAPABILITIES: VenueCapabilities = {
-  sequence: "hash",
-  hasStream: true,
-  priceUnit: "usd_per_share",
-  stalenessMs: 120_000,
-  maxBatch: 100,
-};
 
 type Json = Record<string, unknown>;
 

@@ -3,8 +3,9 @@
  * (`simulated_order_events`). SIMULATION ONLY: every event is about a
  * simulated order at a simulated venue.
  *
- * NOT WIRED IN. Nothing outside tests makes this store; a test holds that.
- * It is the one file of the simulator that may load the app's database
+ * One surface makes this store: the operator's simulated routing of a confirmed
+ * trade preview (`preview/routing.ts`, plan B3, off by default); a test holds
+ * that. It is the one file of the simulator that may load the app's database
  * layer, and it loads nothing else outside this directory.
  *
  * How it keeps the `ExecLogStore` contract:
@@ -63,6 +64,15 @@ const connect = (pool: Pool) => pool.connect();
 type Client = Awaited<ReturnType<typeof connect>>;
 
 const MAX_WAIT_MS = 5_000;
+/**
+ * How long after an order's expiry an attempt recorded before it may still
+ * come to light. `recorded_at` is set inside the insert and seen by others
+ * only after the commit, and three waits lie between, each ended by the
+ * server after `MAX_WAIT_MS` at the most: the rest of the insert
+ * (`statement_timeout`), the pause until the commit is asked for
+ * (`idle_in_transaction_session_timeout`), and the commit (a statement too).
+ */
+export const COMMIT_GRACE_MS = 3 * MAX_WAIT_MS;
 
 /** Every write of a run takes this lock first, held to the end of its transaction. */
 const TURN = "SELECT pg_advisory_xact_lock(hashtext('simulated_order_events'), hashtext($1))";
@@ -248,4 +258,147 @@ export function databaseLog(runId: string, pool: Pool = db.$client): ExecLogStor
       return rows.at(0)?.ms ?? null;
     },
   };
+}
+
+/** Why the runs could not be counted, in words that name the run: fit to be shown to the operator. */
+export class RunsRefused extends Error {
+  override readonly name = "RunsRefused";
+}
+
+interface Row {
+  run_id: string;
+  seq: number;
+  event: unknown;
+}
+interface Head extends Row {
+  /** When the database recorded it, and its clock when the read began: unix ms. */
+  ms: number;
+  now_ms: number;
+}
+const HEADS = `SELECT run_id, seq, event, date_part('epoch', recorded_at) * 1000 AS ms,
+    date_part('epoch', statement_timestamp()) * 1000 AS now_ms
+  FROM simulated_order_events WHERE event->>'type' IN ('intent', 'attempt', 'not_sent', 'timed_out', 'acked')`;
+
+const read = ({ run_id, seq, event }: Row): ExecEvent => {
+  try {
+    return copyEvent(decode(event) as ExecEvent);
+  } catch (e) {
+    throw new RunsRefused(
+      `event ${String(seq)} of the simulated run ${run_id} cannot be read, and no new run is decided while it counts: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+};
+
+/**
+ * What the heads of one run say of each order: whether it may have been sent
+ * in time. An attempt that the database recorded after the order's expiry was
+ * written by a process that was held up and had lost its turn, and one closed
+ * by "not sent" reached nothing: neither counts. Any other may have been
+ * sent, whatever was tried after it, and so has an order the venue took. The
+ * outcomes are read as `fold` reads them: each is of the latest attempt, and
+ * an attempt still open when the next is made stays in doubt.
+ */
+function sentOf(heads: readonly Head[]) {
+  const events = heads.map((h) => ({ e: read(h), ms: h.ms, now: h.now_ms }));
+  return events.flatMap(({ e, now }) => {
+    if (e.type !== "intent") return [];
+    const { validUntil, contractId } = e.intent;
+    let tried = false;
+    /** An attempt in time whose outcome is not known, or that the venue took. */
+    let sent = false;
+    /** The latest attempt has no outcome yet, and was in time. */
+    let open = false;
+    for (const x of events) {
+      if (!("key" in x.e) || x.e.key !== e.key) continue;
+      if (x.e.type === "attempt") {
+        tried = true;
+        sent ||= open;
+        open = x.ms <= validUntil;
+      } else if (x.e.type === "not_sent") open = false;
+      else if (x.e.type === "timed_out") {
+        sent ||= open;
+        open = false;
+      } else if (x.e.type === "acked") sent = true;
+    }
+    const inTime = sent || open;
+    return [
+      {
+        key: e.key,
+        contractId,
+        unsent: tried && !inTime,
+        /** It was not sent, can no longer be, and no attempt in time can still come to light. */
+        never: !inTime && validUntil + COMMIT_GRACE_MS <= now,
+      },
+    ];
+  });
+}
+
+/** The keys of a run's orders of which no attempt may have been sent in time (`sentOf`). */
+export async function databaseUnsent(
+  runId: string,
+  pool: Pool = db.$client,
+): Promise<ReadonlySet<string>> {
+  const { rows } = await transaction(pool, (c) =>
+    c.query<Head>(`${HEADS} AND run_id = $1 ORDER BY seq`, [runId]),
+  );
+  return new Set(sentOf(rows).flatMap((o) => (o.unsent ? [o.key] : [])));
+}
+
+/**
+ * The logs of the runs of one kind that hold an order lately and still
+ * matter, by run id, for a caller that must count what other runs bought. A
+ * run whose orders are all over (never sent, or only after expiry, and expired, or in a contract
+ * that has settled) is left out before the limit is applied. Read-only. By
+ * the database's clock.
+ * @param prefix what the run ids start with
+ * @param days how far back
+ * @param most the most runs to read
+ * @param settledOf which of some contracts have settled
+ * @throws RunsRefused when there are more than `most`, or a log cannot be read whole
+ */
+export async function databaseRuns(
+  prefix: string,
+  days: number,
+  most: number,
+  settledOf: (contractIds: readonly string[]) => Promise<ReadonlySet<string>>,
+  pool: Pool = db.$client,
+): Promise<Map<string, readonly ExecEvent[]>> {
+  const heads = await transaction(pool, (c) =>
+    c.query<Head>(
+      `${HEADS} AND run_id IN (
+         SELECT run_id FROM simulated_order_events
+         WHERE starts_with(run_id, $1) AND event->>'type' = 'intent'
+           AND recorded_at > clock_timestamp() - make_interval(days => $2::integer))
+       ORDER BY run_id, seq`,
+      [prefix, days],
+    ),
+  );
+  const byRun = new Map<string, Head[]>();
+  for (const h of heads.rows) byRun.set(h.run_id, [...(byRun.get(h.run_id) ?? []), h]);
+  const orders = [...byRun].map(([runId, hs]) => ({ runId, of: sentOf(hs) }));
+  const settled = await settledOf([
+    ...new Set(orders.flatMap((r) => r.of.map((o) => o.contractId))),
+  ]);
+  const open = orders.filter((r) => r.of.some((o) => !o.never && !settled.has(o.contractId)));
+  if (open.length > most)
+    throw new RunsRefused(
+      `${String(open.length)} earlier simulated runs are in games that have not settled, and at most ${String(most)} can be counted: no new run is decided until some settle`,
+    );
+  const { rows } = await transaction(pool, (c) =>
+    c.query<Row>(
+      `SELECT run_id, seq, event FROM simulated_order_events
+       WHERE run_id = ANY($1::varchar[]) ORDER BY run_id, seq`,
+      [open.map((r) => r.runId)],
+    ),
+  );
+  const logs = new Map<string, ExecEvent[]>(open.map((r) => [r.runId, []]));
+  for (const row of rows) {
+    const events = logs.get(row.run_id);
+    if (row.seq !== (events?.length ?? 0) + 1)
+      throw new RunsRefused(
+        `event ${String((events?.length ?? 0) + 1)} of the simulated run ${row.run_id} is missing, and no new run is decided while it counts`,
+      );
+    events?.push(read(row));
+  }
+  return logs;
 }

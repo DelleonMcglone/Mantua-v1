@@ -25,6 +25,9 @@ export const ORDER_STATES = [
 export type OrderState = (typeof ORDER_STATES)[number];
 export const TERMINAL: readonly OrderState[] = ["rejected", "filled", "cancelled", "expired"];
 
+/** Why an account that was reset takes no order; its simulated runs are refused with it too. */
+export const ARCHIVED = "the paper account is archived (reset): orders go to its replacement";
+
 export interface OrderRequest {
   accountId: string;
   contractId: string;

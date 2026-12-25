@@ -133,13 +133,18 @@ else {
   };
   logSuite("database log", byClock);
 
-  const SEEDS = 40;
+  const SEEDS = 600;
   void test(`${String(SEEDS)} seeded failure schedules against the database log, opened again at each restart: every property of the 600 on the memory log`, async () => {
     const total = noTally();
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      const r = await scenario(seed, byClock);
-      for (const k of Object.keys(total) as (keyof Tally)[]) total[k] += r[k];
-    }
+    // A few at a time: each has its own run and clock, and the file must end well before the watchdog.
+    let next = 1;
+    const worker = async () => {
+      while (next <= SEEDS) {
+        const r = await scenario(next++, byClock);
+        for (const k of Object.keys(total) as (keyof Tally)[]) total[k] += r[k];
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
     for (const [k, n] of Object.entries(total))
       if (k !== "landedAfterWriteOff") assert.ok(n > 0, k);
     assert.ok(total.orders > 100 && total.fills > 50, JSON.stringify(total));
@@ -791,9 +796,13 @@ else {
       await waiting(app, 1);
       const stopped = log.appendStop(halt, {});
       await waiting(app, 2);
-      const after = [2, 3, 4].map((n) => log.append(other, n, {}));
+      // Each is queued before the next is asked for: started together, they queue in any order.
+      const after: Promise<void>[] = [];
+      for (const n of [2, 3, 4]) {
+        after.push(log.append(other, n, {}));
+        await waiting(app, n + 1);
+      }
       const all = Promise.allSettled(after);
-      await waiting(app, 5);
       const began = Date.now();
       await databaseLog(run(), p).append(other, 0, {});
       assert.ok(Date.now() - began < 1_000, "another run waited");

@@ -5,6 +5,7 @@ import { OpenPreview } from "./OpenPreview.tsx";
 import { PreviewForm } from "./PreviewForm.tsx";
 import { expiryLine, withoutChange, type Preview } from "./preview-core.ts";
 import { PreviewSections } from "./PreviewSections.tsx";
+import { SimulatedRouting } from "./SimulatedRouting.tsx";
 import { usePortfolioChange } from "./use-portfolio-change.ts";
 
 /**
@@ -19,6 +20,8 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
   const [key, setKey] = useState("");
   const [p, setP] = useState<Preview | null>(null);
   const [result, setResult] = useState<ConfirmResult | null>(null);
+  // Plan B3: the confirmed preview whose simulated routing the server offers
+  const [routable, setRoutable] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -71,7 +74,9 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
           onOpen={(k) => {
             setKey(k);
             void run(async () => {
-              setP((await previewApi.get(k, linked)).preview);
+              const r = await previewApi.get(k, linked);
+              setP(r.preview);
+              setRoutable(r.simulatedRouting ? r.preview.id : null);
             });
           }}
         />
@@ -129,12 +134,16 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
                   ...(p.needsPassAcknowledgement ? { acknowledgePass } : {}),
                 });
                 setResult(r);
+                // A second press is refused; the preview it was offered for stays confirmed.
+                if (r.simulatedRouting) setRoutable(p.id);
                 // decided: what the trade would do to the portfolio is then history
                 if (r.status !== "refused" && r.status !== "invalid")
                   setP((x) => (x?.id === p.id ? withoutChange(x) : x));
               });
             }}
-          />
+          >
+            {routable === p.id && <SimulatedRouting opKey={key} previewId={p.id} />}
+          </ConfirmStep>
         </div>
       )}
     </main>

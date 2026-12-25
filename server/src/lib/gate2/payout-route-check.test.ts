@@ -43,6 +43,7 @@ export const PRICE_COMPARISON_MODULES = [
   "lib/portfolio-intel/sensitivity.ts",
   "lib/portfolio-intel/types.ts",
   "lib/portfolio-intel/view-read.ts",
+  "lib/preview/routing-account.ts",
 ];
 const SRC = new URL("../../", import.meta.url);
 const check = (src: string) => payoutRouteViolations(src).map((v) => v.why);

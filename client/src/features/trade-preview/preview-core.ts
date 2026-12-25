@@ -6,6 +6,65 @@
  * expiry is a time, never a countdown.
  */
 
+/** Plan B3 — a stored simulated routing run, as the server sent it. */
+export interface RoutingRun {
+  label: "Simulation";
+  status: "filled" | "partly_filled" | "not_filled" | "not_routed" | "unfinished";
+  reason: string | null;
+  at: number;
+  book: { snapshotId: number | null; receivedAt: number | null };
+  venue: string;
+  requested: number;
+  routed: number;
+  filled: number;
+  limitPrice: number | null;
+  averagePrice: number | null;
+  feesUsd: number | null;
+  totalUsd: number | null;
+  fills: { price: number; contracts: number; feeUsd: number }[];
+  notes: string[];
+}
+
+const RUN_STATUS: readonly unknown[] = [
+  "filled",
+  "partly_filled",
+  "not_filled",
+  "not_routed",
+  "unfinished",
+] satisfies RoutingRun["status"][];
+
+/**
+ * @param x what the server answered as a run
+ * @returns the run, checked field by field: one odd field and none of it is shown
+ * @throws in plain words when it is not a run the page can show
+ */
+export function routingRunOf(x: unknown): RoutingRun {
+  const fields = (v: unknown): Record<string, unknown> =>
+    typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+  const number = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+  const maybe = (v: unknown): boolean => v === null || number(v);
+  // The largest time a date can hold; beyond it a time cannot be written out.
+  const time = (v: unknown): boolean => number(v) && Math.abs(v as number) <= 8.64e15;
+  const list = (v: unknown, of: (e: unknown) => boolean): boolean =>
+    Array.isArray(v) && v.every(of);
+  const r = fields(x);
+  const book = fields(r["book"]);
+  const ok =
+    r["label"] === "Simulation" &&
+    RUN_STATUS.includes(r["status"]) &&
+    (r["reason"] === null || typeof r["reason"] === "string") &&
+    typeof r["venue"] === "string" &&
+    time(r["at"]) &&
+    maybe(book["snapshotId"]) &&
+    (book["receivedAt"] === null || time(book["receivedAt"])) &&
+    ["requested", "routed", "filled"].every((k) => number(r[k])) &&
+    ["limitPrice", "averagePrice", "feesUsd", "totalUsd"].every((k) => maybe(r[k])) &&
+    list(r["notes"], (n) => typeof n === "string") &&
+    list(r["fills"], (f) => ["price", "contracts", "feeUsd"].every((k) => number(fields(f)[k])));
+  if (!ok) throw new Error("the server's answer about the simulated run could not be read");
+  return x as RoutingRun;
+}
+
 export const TRADE_PREVIEW_PATH = "/ops/preview";
 export const isTradePreviewPath = (pathname: string): boolean =>
   pathname.replace(/\/+$/, "") === TRADE_PREVIEW_PATH;

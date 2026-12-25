@@ -2,10 +2,12 @@ import { API_BASE } from "@/lib/api.ts";
 import {
   changeUnavailable,
   readChange,
+  routingRunOf,
   withReadableChange,
   type Confirm,
   type Preview,
   type ReadChange,
+  type RoutingRun,
 } from "./preview-core.ts";
 
 /**
@@ -26,6 +28,8 @@ export interface ConfirmResult {
   status: "refused" | "invalid" | "blocked" | "placed" | "rejected";
   reasons: string[];
   orderId?: string;
+  /** Plan B3: the simulated routing of this preview can be asked for */
+  simulatedRouting?: true;
 }
 
 async function call<T>(
@@ -50,7 +54,10 @@ async function call<T>(
 export const previewApi = {
   /** A stored preview, e.g. one the assistant created (Task 032) */
   get: async (key: string, id: string) => {
-    const r = await call<{ preview: Preview }>(key, `/api/ops/preview/${encodeURIComponent(id)}`);
+    const r = await call<{ preview: Preview; simulatedRouting?: true }>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}`,
+    );
     return { ...r, preview: withReadableChange(r.preview) };
   },
   /** `create_preview` */
@@ -74,4 +81,21 @@ export const previewApi = {
     call<ConfirmResult>(key, `/api/ops/preview/${encodeURIComponent(id)}/confirm`, c),
   abandon: (key: string, id: string) =>
     call<{ abandoned: string }>(key, `/api/ops/preview/${encodeURIComponent(id)}/abandon`, {}),
+  /** The stored simulated routing of a confirmed preview, or null */
+  routing: async (key: string, id: string): Promise<{ run: RoutingRun | null }> => {
+    const r = await call<{ run?: unknown } | null>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}/routing`,
+    );
+    return { run: r?.run === null ? null : routingRunOf(r?.run) };
+  },
+  /** Run it once, or get the run there is */
+  runRouting: async (key: string, id: string): Promise<{ run: RoutingRun }> => {
+    const r = await call<{ run?: unknown } | null>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}/routing`,
+      {},
+    );
+    return { run: routingRunOf(r?.run) };
+  },
 };

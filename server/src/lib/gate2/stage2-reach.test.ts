@@ -11,8 +11,9 @@
  *    endpoints).
  *
  * The execution simulator (`external-exec-sim`) is held to the same second
- * check ahead of any route using it: it is not an entry here because no
- * route reaches it yet.
+ * check. It is reached from `routes/ops-preview.ts` and, for reading a
+ * stored run, from the assistant's tools, only through `preview/routing.ts`
+ * and its two parts (plan B3).
  *
  * Imports are read with the TypeScript parser (`parsed-code.ts`). This guards
  * against an import added by accident, not against code written to hide one.
@@ -25,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { SHADOW_STORE_IMPORTS } from "../lifecycle/isolation.ts";
 import { reachable } from "./import-graph.ts";
-import { parsedReach } from "./parsed-code.ts";
+import { parseCode, parsedReach } from "./parsed-code.ts";
 
 const SRC = resolve(import.meta.dirname, "..", "..");
 const ENTRIES = [
@@ -92,7 +93,7 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
     );
   });
 
-  it("the execution simulator reaches no such code either, and no Stage 2 path reaches the simulator", () => {
+  it("the execution simulator reaches no such code either, and Stage 2 reaches it only through the simulated routing of a preview", () => {
     const sim = parsedReach([resolve(SRC, "lib/external-exec-sim/index.ts")]);
     for (const f of [
       "lib/external-exec-sim/executor.ts",
@@ -106,10 +107,19 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
       [...sim.keys()].filter((f) => WRITES.test(readFileSync(f, "utf8"))).map(at),
       [],
     );
-    assert.deepEqual(
-      [...graph.keys()].map(at).filter((f) => f.startsWith("lib/external-exec-sim/")),
-      [],
+    const users = [...graph.keys()].filter(
+      (f) =>
+        !at(f).startsWith("lib/external-exec-sim/") &&
+        parseCode(readFileSync(f, "utf8")).loads.some(
+          (l) => !l.typeOnly && l.spec?.includes("external-exec-sim/"),
+        ),
     );
+    assert.deepEqual(users.map(at).sort(), [
+      "lib/preview/routing-account.ts",
+      "lib/preview/routing-view.ts",
+      "lib/preview/routing.ts",
+    ]);
+    assert.ok(graph.has(resolve(SRC, "lib/external-exec-sim/executor.ts")));
   });
 
   it("has teeth: an order function planted behind the simulator's own imports is found", () => {

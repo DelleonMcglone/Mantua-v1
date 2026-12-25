@@ -6,6 +6,7 @@ import {
   isTradePreviewPath,
   readChange,
   restatement,
+  routingRunOf,
   rowLine,
   rowValue,
   shown,
@@ -86,6 +87,33 @@ void describe("trade preview screen, pure half (Task 028)", () => {
       }),
       "Bad-week loss: $5.00 with this trade, not available now, not available with no action",
     );
+  });
+  void it("a run with an odd or missing field is refused whole, in plain words (plan B3)", () => {
+    const run = {
+      label: "Simulation",
+      status: "filled",
+      reason: null,
+      at: 1_000,
+      book: { snapshotId: 7, receivedAt: null },
+      venue: "polymarket",
+      requested: 10,
+      routed: 10,
+      filled: 10,
+      limitPrice: 0.5,
+      averagePrice: null,
+      feesUsd: 0.1,
+      totalUsd: 5.1,
+      fills: [{ price: 0.5, contracts: 10, feeUsd: 0.1 }],
+      notes: ["n"],
+    };
+    assert.equal(routingRunOf(run), run);
+    const odd: unknown[] = [undefined, null, "x", {}, []];
+    for (const k of Object.keys(run)) odd.push({ ...run, [k]: undefined }, { ...run, [k]: {} });
+    odd.push({ ...run, status: "zzz" }, { ...run, at: 1e300 }, { ...run, averagePrice: "0.4" });
+    odd.push({ ...run, fills: [null] }, { ...run, notes: [1] });
+    odd.push({ ...run, book: { snapshotId: 7, receivedAt: "x" } });
+    for (const x of odd)
+      assert.throws(() => routingRunOf(x), /could not be read/, JSON.stringify(x));
   });
   void it("shows a portfolio change only when it is whole, else that it is unavailable (plan B2)", () => {
     const whole = {

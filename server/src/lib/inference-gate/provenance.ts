@@ -150,6 +150,8 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   // Plan B2: the schedule, the market consensus and the venue's books behind the paper holdings.
   portfolio_change: PORTFOLIO_RISK,
   portfolio_joint_risk: PORTFOLIO_RISK,
+  // Plan B3: a run fills against the venue's book, and its refusals quote the paper portfolio's limits.
+  routing_rehearsal: PORTFOLIO_RISK,
 
   // ── Research agents (lib/research/agent/tools.ts) ─────────────────────
   list_source_records: SPORTS,

@@ -14,8 +14,6 @@ import { venueContractMappings, venueContracts } from "../../db/schema/venue-dat
 import type { MappedOutcome } from "./mapping.ts";
 import { contractView, type ContractView } from "./market-view.ts";
 import type { MarketKind, VenueId } from "./model.ts";
-import { POLYMARKET_CAPABILITIES } from "./polymarket/rest.ts";
-import { KALSHI_CAPABILITIES } from "./kalshi/rest.ts";
 import {
   latestHeartbeat,
   latestStats,
@@ -24,6 +22,7 @@ import {
   latestTrades,
   n,
 } from "./read-rows.ts";
+import { KALSHI_CAPABILITIES, POLYMARKET_CAPABILITIES } from "./venue-limits.ts";
 
 export const STALE_MS: Readonly<Record<VenueId, number>> = {
   polymarket: POLYMARKET_CAPABILITIES.stalenessMs,

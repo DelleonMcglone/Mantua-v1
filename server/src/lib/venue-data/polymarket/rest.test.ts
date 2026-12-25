@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { HttpDeps } from "../http.ts";
-import { POLYMARKET_CAPABILITIES, polymarketRest } from "./rest.ts";
+import { polymarketRest } from "./rest.ts";
+import { POLYMARKET_CAPABILITIES } from "../venue-limits.ts";
 
 type Json = Record<string, unknown>;
 const fx = (name: string): Json =>

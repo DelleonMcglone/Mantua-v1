@@ -48,7 +48,7 @@ test("Sunday slate: from an opportunity to a paper order and monitoring, typing 
     await stepTo(page, /Scenarios/, "6 scenarios run"),
     await stepTo(page, /Trade preview/, "maximum loss $4.20"),
   ];
-  // nothing about a portfolio change when the server sends none
+  // nothing about a portfolio change or simulated routing when the server sends none
   await expect(page.getByText(/portfolio change/i)).toHaveCount(0);
   // the preview opens in place with the page's key: nothing typed again
   const preview = page.getByRole("region", { name: "Trade preview" });
@@ -58,6 +58,7 @@ test("Sunday slate: from an opportunity to a paper order and monitoring, typing 
   await preview.getByRole("button", { name: "Confirm paper order" }).click();
   await expect(preview.getByRole("status")).toContainText("Paper order placed — order po-e2e-1");
   await expect(timeline(page)).toContainText("paper order po-e2e-1 placed");
+  await expect(page.getByText(/simulated routing/i)).toHaveCount(0);
   await expect(page.getByText("Position: 10 at 0.42")).toBeVisible();
   await page.getByRole("group", { name: "Steps" }).getByRole("button", { name: "Monitor" }).click();
   const monitor = page.getByRole("region", { name: "Monitoring" });
@@ -165,4 +166,25 @@ test("at 320 pixels a 77-digit id in the change beside the decision does not wid
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await beside.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("the open preview offers its simulated routing once ordered, and only when the server does", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await mockFlowApi(page, { routing: true });
+  await page.goto("/ops/flow?game=2026_13_NYJ_MIA&contract=tok-mia&origin=slate");
+  await page.getByLabel("Operator key").fill("ops-key-e2e");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await stepTo(page, /Trade preview/, "maximum loss $4.20");
+  const preview = page.getByRole("region", { name: "Trade preview" });
+  const panel = preview.getByRole("region", { name: "Simulated routing" });
+  await expect(preview.getByRole("checkbox")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await preview.getByRole("checkbox").check();
+  await preview.getByRole("button", { name: "Confirm paper order" }).click();
+  await panel.getByRole("button", { name: "Run simulated routing" }).click();
+  await expect(panel).toContainText("Simulation: partly filled");
+  for (const r of await panel.locator("[data-sim-row]").allInnerTexts())
+    expect(r).toMatch(/^Simulation: /);
 });

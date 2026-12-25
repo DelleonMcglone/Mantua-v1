@@ -9,8 +9,9 @@
  *
  * The store is an interface (`ExecLogStore`). `memoryLog` below keeps the
  * events in memory; `order-log-db.ts` keeps them in the simulated order log
- * table. Nothing outside tests makes the second one. SIMULATION ONLY: every
- * event, wherever it is kept, is about a simulated order.
+ * table. Only the operator's simulated routing makes the second one
+ * (`preview/routing.ts`). SIMULATION ONLY: every event, wherever it is kept,
+ * is about a simulated order.
  */
 
 import type { Clock, Micro, Side, Tif, VenueFill, VenueOrderStatus } from "./types.ts";
