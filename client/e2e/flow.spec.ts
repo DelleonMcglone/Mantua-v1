@@ -144,3 +144,25 @@ test("the open preview's portfolio change is repeated beside the decision, until
   await expect(beside).toHaveCount(0);
   await expect(preview.getByRole("table")).toHaveCount(0);
 });
+
+test("at 320 pixels a 77-digit id in the change beside the decision does not widen the page", async ({
+  page,
+}) => {
+  const reason = "33193416609807348914020890528476357999280954853989523034311916330963230393562";
+  await mockApi(page);
+  await mockFlowApi(page, {
+    preview: {
+      ...PREVIEW_WITH_CHANGE,
+      portfolioChange: { status: "unavailable", asOf: 1, optimizer: null, reason },
+    },
+  });
+  await page.goto("/ops/flow?game=2026_13_NYJ_MIA&contract=tok-mia&origin=slate");
+  await page.getByLabel("Operator key").fill("ops-key-e2e");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await stepTo(page, /Trade preview/, "maximum loss $4.20");
+  const beside = page.getByRole("region", { name: "Portfolio change for this decision" });
+  await expect(beside).toContainText(reason);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await beside.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

@@ -21,7 +21,7 @@ function ChangeSummary({ p }: { p: Preview }) {
       {c.status === "pending" ? (
         <p>Being read.</p>
       ) : c.status === "unavailable" ? (
-        <p>Unavailable: {c.reason}</p>
+        <p className="wrap-anywhere">Unavailable: {c.reason}</p>
       ) : (
         <ul className="list-disc pl-5">
           {c.rows
