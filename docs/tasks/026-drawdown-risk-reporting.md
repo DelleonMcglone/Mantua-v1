@@ -133,30 +133,24 @@ Finding SF-017. Task 023's P&L carries a position at its cost once its market ha
 closed or it has no buyers left. The loss on it left the loss limits until it was
 paid, and a breached limit could read ok.
 
-- **The loss limits now count such a position at its last value,** as the drawdown
-  already did: its last exit value (its cost with none), or what it is offered at
-  or expected to pay when that is less.
-- **A loss counts in the period the market showed it in.** When the position is
-  paid later, that day counts only the difference from its last value.
-- **A stored payout counts from the moment it is stored,** though the engine books
-  it later: the ledger dates the payment at that moment, so waiting for the engine
-  would leave the loss in neither period.
-- **A period starts from what the market last showed,** never from a losing result
-  or payout, which can be stored after the period began. So a loss learned from a
-  late score or payout counts in the period it was learned in. The other side of
-  this is strict: a loss known before a day, week or season began counts again in
-  it until the payment is booked, and on that day too when only the score was
-  known.
-- **A win stored before the period began** is no gain of the new period, and it
-  raises the equity the period starts from.
-- **The equity a period starts from** includes the same values, so the next day's
-  limits are a share of what was left.
-- **A gain is treated the same way.** A winner whose market closes keeps its last
-  value, where it used to read as if the gain had been lost that day. So a limit
-  that read as breached for that reason alone reads ok. While nobody buys the
-  winner, its last value also offsets losses made elsewhere, as it does in the
-  drawdown and as any open position's gain does; if it then pays nothing, the
-  whole loss counts at once.
+- **The loss limits now count such a position at what the market last showed,**
+  when that is less than its cost: its last exit value, or what it is offered at
+  or expected to pay when that is less still.
+- **A gain that cannot be sold offsets no loss.** The limits are on realized and
+  unrealized loss, and unrealized P&L is the exit value less the cost basis (Task
+  023). A winner that nobody buys, or whose market has closed, has no exit value,
+  so it counts at its cost until it can be sold or its payout is stored.
+- **A stored payout counts from the moment it is stored,** won or lost, though the
+  engine books it later: the ledger dates the payment at that moment.
+- **A period starts from the values known when it began,** so a result is counted
+  once, in the period in which the market or the payout showed it. The equity it
+  starts from includes the same values, so the next day's limits are a share of
+  what was left.
+- **One exception, on the strict side.** The time a final score was learned is not
+  read, so a period cannot start from it. A loss known from the score alone, below
+  what the market last showed, counts again in each day, week or season that begins
+  before the payout is stored, and in the one in which it is stored. A gain, a
+  payout or a refund never counts twice.
 - **Not changed:** P&L, equity, the tie-out and every report still carry the
   position at its cost, and the policy file and stored records are as they were.
 

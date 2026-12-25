@@ -115,9 +115,9 @@ export function accountPnl(i: AccountInput) {
     },
     /** What positions carried at cost are worth above it, for the drawdown: in no equity or P&L figure. */
     uncounted: sum(positions.map((p) => p.pnl.uncounted)),
-    /** The same for the loss limits, for a period that ends and one that starts at as_of (`position-pnl.ts`). */
-    uncountedAtEnd: sum(positions.map((p) => p.pnl.uncountedAtEnd)),
-    uncountedAtStart: sum(positions.map((p) => p.pnl.uncountedAtStart)),
+    /** What the loss limits count of them beyond the P&L, for a period that ends and one that starts at as_of (`position-pnl.ts`). */
+    limitAtEnd: sum(positions.map((p) => p.pnl.limitAtEnd)),
+    limitAtStart: sum(positions.map((p) => p.pnl.limitAtStart)),
     flows,
     cash,
     equity: cash + sum(positions.map((p) => p.pnl.equityValue)),

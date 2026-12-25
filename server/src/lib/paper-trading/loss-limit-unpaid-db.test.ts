@@ -259,31 +259,49 @@ void describe(
       assert.equal((await limits(T + DAY))[0]?.limit, Math.round((10_000 - day) * 0.03));
     });
 
-    void it("buyers who come back overnight at the old price are no gain that hides a new loss", async () => {
+    /** 1,000 contracts bought for 500 that could be sold for more, and a loss made elsewhere. */
+    const winning = async (elsewhere: number) => {
       await seedContract(db, T - DAY);
       await open("paper-a", "10000", T);
+      await lose("paper-a", elsewhere, T + 1000);
       await priced(T + MIN, "0.50");
       await holds("paper-a", 1000, T + 2 * MIN);
       await priced(T + 3 * MIN, "0.90");
-      await unsold(T + 4 * MIN, null);
-      await priced(T + DAY, "0.90");
-      await lose("paper-a", 400, T + DAY + MIN);
-      const [day] = await limits(T + DAY + 2 * MIN);
-      assert.deepEqual([day.used, day.status], [400, "breached"]);
-    });
+    };
 
-    void it("a winner whose market closes keeps its last value, and a winner's payout is a gain", async () => {
-      await seedContract(db, T - DAY);
-      await open("paper-a", "10000", T);
-      await lose("paper-a", 200, T + 1000);
-      await priced(T + MIN, "0.50");
-      await holds("paper-a", 1000, T + 2 * MIN);
-      await priced(T + 3 * MIN, "0.65");
-      const before = await limits(T + 4 * MIN);
-      await market(db, T + 5 * MIN, "closed");
-      assert.deepEqual(await limits(T + 6 * MIN), before);
-      await paid(T + 7 * MIN, "1");
-      assert.deepEqual(await used(T + 9 * MIN), [0, 0, 0]);
+    for (const [name, change] of [
+      ["nobody buys", (t: number) => unsold(t, null)],
+      ["whose market has closed", (t: number) => market(db, t, "closed")],
+    ] as const)
+      void it(`the gain of a winner ${name} offsets no loss until it is paid, and then once`, async () => {
+        await winning(400);
+        // it can be sold: unrealized P&L, which the policy counts
+        assert.deepEqual(await used(T + 4 * MIN), [5, 5, 5]);
+        await change(T + 5 * MIN);
+        assert.deepEqual((await limits(T + 6 * MIN))[0], {
+          used: 400,
+          limit: 300,
+          status: "breached",
+        });
+        await scored(true);
+        assert.equal((await used(T + 7 * MIN))[0], 400);
+        await lose("paper-a", 700, T + DAY);
+        assert.equal((await used(T + DAY + MIN))[0], 700);
+        await market(db, T + DAY + 2 * MIN, "closed");
+        await paid(T + DAY + 3 * MIN, "1");
+        assert.deepEqual(await used(T + DAY + 5 * MIN), [200, 600, 600]);
+        assert.equal((await used(T + 2 * DAY))[0], 0);
+      });
+
+    void it("the gain counts again, once, when it can be sold again", async () => {
+      await winning(0.01);
+      await unsold(T + 4 * MIN, null);
+      await lose("paper-a", 1000, T + 5 * MIN);
+      assert.equal((await used(T + 6 * MIN))[0], 1000);
+      await priced(T + DAY, "0.90");
+      await lose("paper-a", 1000, T + DAY + MIN);
+      const [day, week] = await used(T + DAY + 2 * MIN);
+      assert.deepEqual([day, week], [605, 1605]);
     });
 
     for (const [name, boundary, quantity, index, limit] of [
@@ -331,9 +349,7 @@ void describe(
           await unhurt(boundary - 20 * MIN);
           await settle(db, boundary - 10 * MIN, "0");
           await breached(boundary - 5 * MIN, 0);
-          // still not booked: the new period does not know it was seen, and counts it too
-          const l = (await limits(boundary + 5 * MIN))[index];
-          assert.equal(l.status, "breached");
+          assert.equal((await limits(boundary + 5 * MIN))[index].used, 0);
           await runPaperEngine(db, vault, "live_paper", boundary + 10 * MIN);
           assert.equal((await limits(boundary + 15 * MIN))[index].used, 0);
         });
@@ -362,7 +378,7 @@ void describe(
       }
     });
 
-    void it("a loss known before midnight and not yet paid stays in every day's limit until it is paid", async () => {
+    void it("a loss known from the score alone counts again each day until its payout is stored, and once in the week", async () => {
       const midnight = Date.parse("2026-12-03T00:00:00Z");
       await closedBefore(midnight, 1000);
       await scored(false);
@@ -374,14 +390,34 @@ void describe(
       assert.deepEqual([day, week, season], [0, 500, 500]);
     });
 
-    void it("a win known late, or paid late, does not hide the new day's loss more than the win itself", async () => {
+    void it("each payout is counted exactly once: the days add up to what was won or lost", async () => {
       const midnight = Date.parse("2026-12-03T00:00:00Z");
-      await closedBefore(midnight, 1000);
-      await market(db, midnight - 30 * MIN, "settled");
-      await settledLate(midnight - 30 * MIN, midnight + HOUR, "1");
-      await lose("paper-a", 400, midnight + HOUR + 1000);
-      // the payout counts at the period's start, so it is no gain of this day
-      assert.deepEqual((await limits(midnight + HOUR + MIN / 2))[0]?.used, 400);
+      const end = (day: number) => midnight + day * DAY - 1;
+      // a period does not hold its first millisecond, for any event of the ledger (`pnl/periods.ts`)
+      for (const stored of [midnight - 10 * MIN, midnight + 1, midnight + 10 * MIN])
+        for (const seen of ["open", "closed", "settled"])
+          for (const payout of ["0", "0.5", "1"]) {
+            const name = `${payout} stored ${new Date(stored).toISOString()}, seen ${seen}`;
+            await db.execute(WIPE);
+            await closedBefore(midnight, 1000);
+            await market(db, midnight - 30 * MIN, seen);
+            // a loss elsewhere each day, so that a gain shows too
+            for (const day of [0, 1, 2]) await lose("paper-a", 1000, end(day) - 5 * HOUR);
+            const days = [(await used(end(0)))[0]];
+            await settle(db, stored, payout);
+            if (stored < midnight) days[0] = (await used(end(0)))[0];
+            days.push((await used(end(1)))[0]);
+            await runPaperEngine(db, vault, "live_paper", midnight + DAY + HOUR);
+            const [third, week, season] = await used(end(2));
+            const result = Number(payout) * 1000 - 500;
+            assert.equal(third, 1000, name);
+            assert.ok(
+              Math.abs(days[0] + days[1] - (2000 - result)) <= 1,
+              `${name}: ${String(days)}`,
+            );
+            assert.deepEqual([week, season], [3000 - result, 3000 - result], name);
+            if (stored < midnight) assert.equal(days[1], 1000, name);
+          }
     });
 
     void it("a void gives the money back: the loss counts until then, and no longer", async () => {

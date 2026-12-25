@@ -5,10 +5,9 @@
  * a breach is reported, never acted on.
  *
  * The P&L carries a position at its cost once its market has closed or
- * nobody buys it. The loss limits count its last value instead
- * (`uncounted`, Task 023), as the drawdown does, so a loss stays a loss. A
- * period starts from what the market showed, never from a result or payout
- * that may have been stored since: that loss is in the period it was learned in.
+ * nobody buys it. The loss limits count what the market last showed for it
+ * when that is less, and its payout from the moment it is stored (`limits`,
+ * Task 023), so a loss stays a loss, in the period it was learned in.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -51,7 +50,7 @@ export async function riskStatusAt(
     }));
   const loss = async (k: "day" | "nfl_week" | "season") => {
     const p = await getPnl(db, type, k, null, asOf, "exit", now);
-    const waiting = new Map(p.states.periods.map((x) => [x.accountId, x.uncounted]));
+    const waiting = new Map(p.states.periods.map((x) => [x.accountId, x.limits]));
     const at = (id: string, end: "start" | "end") => num(waiting.get(id)?.[end] ?? 0n);
     return {
       pnl: p.accounts.reduce(

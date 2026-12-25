@@ -63,8 +63,8 @@ export function periodPnl(start: AccountPnl | null, end: AccountPnl) {
     /** Positions awaiting settlement at the period's end: expected, and in neither figure above. */
     pending: end.pending,
     total,
-    /** What positions carried at cost were worth above it at each end: in no figure here, but in the loss limits (Task 026). */
-    uncounted: { start: start?.uncountedAtStart ?? ZERO, end: end.uncountedAtEnd },
+    /** What the loss limits (Task 026) count of the open positions beyond the P&L, at each end: in no figure here. */
+    limits: { start: start?.limitAtStart ?? ZERO, end: end.limitAtEnd },
     flows,
     startEquity,
     endEquity: end.equity,

@@ -90,10 +90,17 @@ export function positionPnl(i: PositionInput) {
     !held || pending || exit === null ? NONE : parts(exit + exitFee, cost, fees + exitFee, exec);
   /** What the venue's stored payout pays for the holding, from the moment it was stored. */
   const paid = held && i.storedPayout !== undefined ? mul(micro(i.storedPayout), quantity) : null;
-  /** A worth of the holding, as what equity leaves out of it. */
-  const beyond = (value: Micro): Micro => value - cost - fees - carried.total;
-  const uncounted = atCost ? worth - cost - fees : ZERO;
-  const start = atCost ? beyond(priced > worth ? priced : worth) : ZERO;
+  const least = (a: Micro, b: Micro | null): Micro => (b !== null && b < a ? b : a);
+  /**
+   * What the holding is worth to the loss limits, less what the P&L counts of
+   * it. A stored payout counts from the moment it was stored: the ledger books
+   * it later but dates it then. Until then a holding carried at cost counts for
+   * what the market last showed, and never for more than it cost: a gain that
+   * nobody can sell and nobody has paid is not unrealized P&L, so it offsets
+   * no loss. A period starts from these values, all known at as_of.
+   */
+  const limitBase = (value: Micro): Micro => value - cost - fees - carried.total;
+  const atMarket = least(priced, cost + fees);
   return {
     method: i.method,
     asOf: i.asOf,
@@ -130,19 +137,16 @@ export function positionPnl(i: PositionInput) {
      * exit value (its cost with none), or what it is offered at or expected to
      * pay when that is less.
      */
-    uncounted,
+    uncounted: atCost ? worth - cost - fees : ZERO,
+    /** For the loss limits, in a period that starts at as_of. */
+    limitAtStart: paid !== null ? limitBase(paid) : atCost ? limitBase(atMarket) : ZERO,
     /**
-     * The same for the loss limits, for a period that ends at as_of: a stored
-     * payout counts at once, because the ledger books it later but dates it then.
+     * And in one that ends at as_of: also what a losing result is expected to
+     * pay. When a result was learned is not stored, so a period cannot start
+     * from it; a loss known from the score alone counts again in each period
+     * that begins before the payout is stored.
      */
-    uncountedAtEnd: paid === null ? uncounted : beyond(paid),
-    /**
-     * And for a period that starts at as_of. A result or a payout can be stored
-     * after the period began, so it never makes the holding worth less here than
-     * the market last showed: a loss that nobody could see yet belongs to the
-     * period it was learned in. A payout above that is no gain of the new period.
-     */
-    uncountedAtStart: paid !== null && beyond(paid) > start ? beyond(paid) : start,
+    limitAtEnd: paid !== null ? limitBase(paid) : atCost ? limitBase(least(atMarket, due)) : ZERO,
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */
     equityValue: !held ? ZERO : exit !== null && !pending ? exit : cost + fees,
     carried,
