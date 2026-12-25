@@ -12,6 +12,7 @@ import { consensusProbabilities } from "../../db/schema/odds-snapshots.ts";
 import { venueTopOfBook } from "../../db/schema/venue-data-books.ts";
 import { venueContractMappings } from "../../db/schema/venue-data-contracts.ts";
 import type { CanonicalGame } from "../odds/schedule.ts";
+import { anyVenue } from "../venue-data/read-rows.ts";
 import type { PricePoint } from "./checks.ts";
 
 export type MarketSeries = Map<string, { venue: string; series: PricePoint[] }>;
@@ -56,6 +57,7 @@ export async function marketSeries(
       .from(venueTopOfBook)
       .where(
         and(
+          anyVenue(venueTopOfBook.venue),
           eq(venueTopOfBook.contractId, m.contractId),
           gte(venueTopOfBook.receivedAt, since),
           isNull(venueTopOfBook.quarantinedAt),
