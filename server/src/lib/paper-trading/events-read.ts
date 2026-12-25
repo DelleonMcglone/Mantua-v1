@@ -13,6 +13,7 @@ import { venueBookSnapshots, venueTrades } from "../../db/schema/venue-data-book
 import { venueContractStatus } from "../../db/schema/venue-data-contracts.ts";
 import { venueFeedHeartbeats } from "../../db/schema/venue-data-feed.ts";
 import type { ContractStatus } from "../venue-data/model.ts";
+import { anyVenue } from "../venue-data/read-rows.ts";
 import { micro } from "../pnl/dec.ts";
 import type { MarketEvent } from "./engine.ts";
 import { storedBook } from "./market-read.ts";
@@ -41,6 +42,7 @@ export async function marketEvents(
     .from(b)
     .where(
       and(
+        anyVenue(b.venue),
         inArray(b.contractId, list),
         gt(b.receivedAt, f),
         lte(b.receivedAt, t),
@@ -54,6 +56,7 @@ export async function marketEvents(
     .from(tr)
     .where(
       and(
+        anyVenue(tr.venue),
         inArray(tr.contractId, list),
         gt(tr.receivedAt, f),
         lte(tr.receivedAt, t),
@@ -67,6 +70,7 @@ export async function marketEvents(
     .from(st)
     .where(
       and(
+        anyVenue(st.venue),
         inArray(st.contractId, list),
         gt(st.observedAt, f),
         lte(st.observedAt, t),

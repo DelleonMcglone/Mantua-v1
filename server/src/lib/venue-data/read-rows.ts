@@ -5,7 +5,8 @@
  * Quarantined rows are never read (D-139 condition 6).
  */
 
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
 import {
   venueBookSnapshots,
@@ -14,6 +15,43 @@ import {
 } from "../../db/schema/venue-data-books.ts";
 import { venueContractStatus, venueMarketStats } from "../../db/schema/venue-data-contracts.ts";
 import { venueFeedHeartbeats } from "../../db/schema/venue-data-feed.ts";
+import { VENUE_IDS } from "./model.ts";
+
+/**
+ * True for every row. The indexes of these tables begin with the venue, so a
+ * read by contract alone goes through the whole table; naming the venues lets
+ * it use the index.
+ */
+export const anyVenue = (venue: AnyPgColumn): SQL => inArray(venue, [...VENUE_IDS]);
+
+interface Rows {
+  id: AnyPgColumn;
+  venue: AnyPgColumn;
+  contractId: AnyPgColumn;
+  quarantinedAt: AnyPgColumn;
+}
+
+/**
+ * The id of each contract's newest row on each venue at or before `asOf`: one
+ * short index lookup for each, however much is stored.
+ */
+const isNewest = (t: Rows, at: AnyPgColumn, ids: readonly string[], asOf: Date, only?: SQL): SQL =>
+  sql`${t.id} in (
+    select (
+      select ${t.id} from ${t.id.table}
+      where ${and(
+        sql`${t.venue} = wanted_venue.v`,
+        sql`${t.contractId} = wanted_contract.c`,
+        lte(at, asOf),
+        isNull(t.quarantinedAt),
+        only,
+      )}
+      order by ${at} desc, ${t.id} desc
+      limit 1
+    )
+    from unnest(${sql.param([...VENUE_IDS])}::text[]) as wanted_venue (v)
+    cross join unnest(${sql.param([...ids])}::text[]) as wanted_contract (c)
+  )`;
 
 /** numeric column (string) → number, null kept. */
 export const n = (v: string | null): number | null => (v === null ? null : Number(v));
@@ -24,7 +62,7 @@ export function latestTops(db: DB, ids: string[], asOf: Date) {
   return db
     .selectDistinctOn([t.contractId])
     .from(t)
-    .where(and(inArray(t.contractId, ids), lte(t.receivedAt, asOf), isNull(t.quarantinedAt)))
+    .where(isNewest(t, t.receivedAt, ids, asOf))
     .orderBy(t.contractId, desc(t.receivedAt), desc(t.id));
 }
 
@@ -34,7 +72,7 @@ export function latestTrades(db: DB, ids: string[], asOf: Date) {
   return db
     .selectDistinctOn([t.contractId])
     .from(t)
-    .where(and(inArray(t.contractId, ids), lte(t.receivedAt, asOf), isNull(t.quarantinedAt)))
+    .where(isNewest(t, t.receivedAt, ids, asOf))
     .orderBy(t.contractId, desc(t.receivedAt), desc(t.id));
 }
 
@@ -44,7 +82,7 @@ export function latestStatuses(db: DB, ids: string[], asOf: Date) {
   return db
     .selectDistinctOn([t.contractId])
     .from(t)
-    .where(and(inArray(t.contractId, ids), lte(t.observedAt, asOf), isNull(t.quarantinedAt)))
+    .where(isNewest(t, t.observedAt, ids, asOf))
     .orderBy(t.contractId, desc(t.observedAt), desc(t.id));
 }
 
@@ -54,7 +92,7 @@ export function latestStats(db: DB, ids: string[], asOf: Date) {
   return db
     .selectDistinctOn([t.contractId])
     .from(t)
-    .where(and(inArray(t.contractId, ids), lte(t.observedAt, asOf), isNull(t.quarantinedAt)))
+    .where(isNewest(t, t.observedAt, ids, asOf))
     .orderBy(t.contractId, desc(t.observedAt), desc(t.id));
 }
 
@@ -73,10 +111,11 @@ export async function latestBook(
     .select()
     .from(t)
     .where(
-      and(
-        eq(t.contractId, contractId),
-        lte(t.receivedAt, asOf),
-        isNull(t.quarantinedAt),
+      isNewest(
+        t,
+        t.receivedAt,
+        [contractId],
+        asOf,
         only.withBids ? sql`jsonb_array_length(${t.bids}) > 0` : undefined,
       ),
     )
@@ -100,6 +139,7 @@ export async function lowestAsk(db: DB, contractId: string, after: Date, asOf: D
     .crossJoin(sql`jsonb_array_elements(${t.asks}) as ask`)
     .where(
       and(
+        anyVenue(t.venue),
         eq(t.contractId, contractId),
         or(eq(t.id, newest.id), gt(t.receivedAt, after)),
         lte(t.receivedAt, asOf),
