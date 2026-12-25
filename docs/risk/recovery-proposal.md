@@ -18,9 +18,10 @@ Scope: the paper accounts of Task 027. Live accounts are not covered.
 - **Recommendation: option C, if a way back is wanted.** A restart that only
   the founder can authorize, with an offline signature, after 24 hours. The
   full drawdown stays on record and on screen, and trading returns in two steps.
-- **It would not be quick.** A loss that reaches 30% in one season also breaks
-  the 15% season loss limit, and that limit is never lifted. So a restart could
-  usually be requested only after 1 March.
+- **It would often not be quick.** If the loss is also more than 15% of the money
+  the season started with, the season limit is breached, and a restart can be
+  requested only after 1 March. After a profitable start to the season it may not
+  be, and then the wait is the 24 hours alone.
 - **It can wait.** Until it is built, the stop is simply final (option A), which
   is safe. The last audit relayed to this work found no live paper order in
   production, so nothing is known to be waiting on it.
@@ -161,7 +162,9 @@ never be repaired. The request lists them, and the founder signs that list.
 **Two cases to plan for:**
 
 - **Total loss:** there is no capital left, so new money must be added before the
-  request. A deposit during the request voids it.
+  request. A deposit during the request voids it. A full recovery is impossible
+  afterwards, so step 1's limits end only through step 2, the 10% stop or a
+  cancellation.
 - **A position that never settles** refuses a request until its payout or its
   void is recorded through the normal settlement route. There is no shortcut.
 
@@ -183,12 +186,13 @@ The signed text names:
 - the last ledger event, and a fingerprint (hash) of every event up to it;
 - the drawdown in percent and dollars, its peak, and the days that rest on an old
   price, as they read at signing;
-- the most capital that may count in step 1;
+- the most capital that may count in step 1, at least 500 dollars. With less, the
+  2% position limit would not allow the 10 dollar positions step 2 asks for;
 - the policy version, the restart moment, the last valid moment and a one-time
   number.
 
-**The restart moment is the end of the 24 hours,** fixed when the request is
-made. The restart takes effect only when recorded, but measures from that
+**The restart moment is the end of step 1's 24 hours,** fixed when that request
+is made. The restart takes effect only when recorded, but measures from that
 moment. Whoever records it cannot choose a later one to leave out a loss.
 
 **The signature and the fingerprint are checked on every read.** A row written
@@ -218,14 +222,17 @@ again, so losses made in step 1 still count.
   30%**.
 - **At a full recovery,** when the full drawdown is back at zero. This is the
   established rule. The ordinary policy applies again, with no limits left over.
-- **By cancellation.** The full drawdown applies again at once, and buying stays
-  stopped whatever it reads. A cancelled restart still counts as used.
+- **By cancellation,** possible only while a restart is active. As with the 10%
+  stop, buying then stays stopped until a new authorization or a full recovery.
+
+A restart that was used counts as one of the two, however it ends. A request
+withdrawn before its use does not count.
 
 Step 2 is never automatic. Without it, step 1's limits stay until the restart
 ends.
 
-**The end is written down.** The first status, order check or engine run that
-sees the 10% stop records it, and it cannot be undone. A dip that recovers before
+**The end is written down.** The first order check or engine run that sees the 10%
+stop records it, and it cannot be undone. A dip that recovers before
 anything reads it is not caught, because the drawdown is read at the close of
 past days and at the present moment.
 
@@ -262,21 +269,24 @@ Wherever the drawdown is shown:
 
 ### 6. What happens when it goes wrong
 
-| Situation                                                                              | Result                                                                                   |
-| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| A further loss in step 1                                                               | The stop returns at 10% and the restart is over.                                         |
-| A further loss after step 2                                                            | The policy's 10%, 20% and 30% levels apply, measured from the restart.                   |
-| Another restart too soon, or a third one ever                                          | Refused.                                                                                 |
-| Any ledger event between a step 1 request and its use                                  | The request is void. Ask again.                                                          |
-| Trading between a step 2 request and its use                                           | Allowed. The request lapses if the restart ends or a condition no longer holds.          |
-| Two requests, or a request and an order, at once                                       | They take the order book's turn, one at a time. The second is checked against the first. |
-| The same signature twice                                                               | Refused: the one-time number is unique.                                                  |
-| A loss dated before the restart but recorded after it                                  | Counts as a loss since the restart, and in the full history.                             |
-| A gain dated before the restart but recorded after it                                  | Counts in the full history only, never as a gain since the restart.                      |
-| The founder, or an operator with the ops key, cancels                                  | The stop applies again at once. Stopping needs no signature and no delay.                |
-| The founder's key is changed in the policy                                             | A restart signed with the old key no longer counts: stopped.                             |
-| A replay                                                                               | Ignores restarts and uses the full drawdown.                                             |
-| The table, key or policy section is missing or cannot be read, or a signature is wrong | Stopped.                                                                                 |
+| Situation                                                                               | Result                                                                                   |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A further loss in step 1                                                                | The stop returns at 10% and the restart is over.                                         |
+| A further loss after step 2                                                             | The policy's 10%, 20% and 30% levels apply, measured from the restart.                   |
+| Another restart too soon, or a third one ever                                           | Refused.                                                                                 |
+| Any ledger event between a step 1 request and its use                                   | The request is void. Ask again.                                                          |
+| A deposit, withdrawal, reset or new account between a step 2 request and its use        | The request is void.                                                                     |
+| Trading between a step 2 request and its use                                            | Allowed. The request lapses if the restart ends or a condition no longer holds.          |
+| Two requests, or a request and an order, at once                                        | They take the order book's turn, one at a time. The second is checked against the first. |
+| The same signature twice                                                                | Refused: the one-time number is unique.                                                  |
+| A loss dated before the restart but recorded after it                                   | Counts as a loss since the restart, and in the full history.                             |
+| A gain dated before the restart but recorded after it                                   | Counts in the full history only, never as a gain since the restart.                      |
+| The founder, or an operator with the ops key, cancels                                   | The stop applies again at once. Stopping needs no signature and no delay.                |
+| A replay                                                                                | Ignores restarts and uses the full drawdown.                                             |
+| No restart was ever recorded                                                            | The ordinary policy applies, as today, with or without the policy section.               |
+| A row with no valid signature                                                           | Ignored, with an alert. The restart it claims does not exist.                            |
+| A restart was validly used, but its key, policy section or fingerprint no longer checks | Stopped.                                                                                 |
+| The table cannot be read                                                                | Stopped, because an ended restart could be hidden.                                       |
 
 ### 7. Why nothing else can set it off
 
@@ -298,6 +308,12 @@ Wherever the drawdown is shown:
 - **A signature that was given but never used** could be recorded late, with a
   false time, by someone with database access. Cancel a request that will not be
   used.
+- **A deleted record.** Someone who can get past the database's protection could
+  delete the record that a restart ended or was cancelled. The signed restart
+  would then look active again.
+- **The ops key can cancel.** It is held by the server's environment, and whoever
+  holds it could use up one of the two restarts. That stops trading; it never
+  allows it.
 - **Someone with database access could falsify the ledger itself.** This
   proposal does not change that.
 - **The command needs the production database credentials** on the founder's own
@@ -339,13 +355,13 @@ it needs the owner's confirmation and takes effect 24 hours after it is recorded
 - One function that decides the responses in force. Sizing, calls, previews,
   orders, the forward simulation, the portfolio view and alerts all use it.
 - `risk/responses-read.ts` treats a missing table as "no account, no
-  restriction". For the recovery table the read has to fail to stopped.
+  restriction". If the recovery table cannot be read, the answer has to be
+  stopped.
 - `preview/current-read.ts` and `preview/sources-read.ts` show no response when
   the risk status cannot be read. Orders are still refused then, but the preview
   should say so.
 
-**A migration:** one new table. The next free number is 0094
-on 2026-12-24.
+**A migration:** one new table. The next free number was 0094 on 2026-12-24.
 
 **Frozen paths: none, if built as described.** `server/src/env.ts` and
 `server/package.json` are frozen, so the key's public address goes in the policy
@@ -364,6 +380,21 @@ override code is frozen too, so its pattern is copied, not edited.
   signature;
 - a request and an order, a reset and a second request at the same moment.
 
+**Details to settle when building:**
+
+- Reading a status must stay read-only. A read that sees the 10% stop answers
+  "stopped", and an order check or engine run writes the end. A status for a past
+  time, a replay or a what-if never writes one.
+- One stray price can trigger the 10% stop. Stop at once, but ask for a fresh
+  price before writing the permanent end.
+- A full recovery is recorded too, so that a later correction cannot reopen a
+  closed restart.
+- A restart stopped because its key or policy section was missing does not come
+  back by itself when they return.
+- A later policy version leaves an active restart valid only while `recovery` is
+  unchanged.
+- The 180 days count from the recorded use of step 1.
+
 **Order of work.** #606 comes first: without it, a reset could clear the drawdown
 since a restart. The loss limit fix comes before use. It gives accounts opened
 during a season a working season limit. One gap remains in it: a breached loss
@@ -380,7 +411,9 @@ closed first, because the restart relies on those limits.
    Recommended: allowed, on the same terms.
 4. **The values:** 24 hours, 180 days between restarts, two in all, a 10% stop in
    step 1, then 28 days and 20 settled positions of 10 dollars. They are
-   judgements, not measurements.
+   judgements, not measurements. With both restarts used and each one falling to
+   its 30% stop, about 34% of the peak would be left, or less if a held position
+   falls past the stop. The loss limits slow this but do not cap it.
 5. **The key:** a new offline key, or the one for settlement overrides.
    Recommended: a new one, so that one lost key does not open both.
 6. **The policy text above,** if C is chosen.
