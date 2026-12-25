@@ -55,12 +55,6 @@ const ALLOWLIST: { file: string; path: string; reason: string }[] = [
       "anonymous usage counts; anonymous by design (no identity may be attached); per-IP usage limiter; stores only a name from a fixed list, phone or desktop and an optional elapsed time, and only while the owner's USAGE_EVENTS switch is on",
   },
   {
-    file: "beta-access.ts",
-    path: "/api/beta-access",
-    reason:
-      "the landing page's private-beta code; anonymous by design (it runs before login); per-IP access-code limiter; sets a cookie, stores nothing",
-  },
-  {
     file: "circle-webhook.ts",
     path: "/api/circle/webhook",
     reason: "signature verified inside the handler against Circle's public key",
