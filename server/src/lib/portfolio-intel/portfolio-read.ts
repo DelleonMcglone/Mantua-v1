@@ -93,8 +93,9 @@ export async function storedPortfolioAt(
           teamKey: p.teamKey,
           contracts: p.contracts,
           costUsd: p.cost,
-          // exactly what this position adds to the equity above
+          // what this position adds to the equity above; an archived one adds nothing to it
           valueUsd: p.pending ? p.cost : (p.exitValue ?? p.cost),
+          ...(i.archived.has(p.accountId) ? { archived: true } : {}),
           ...(s ? { payoutBy: s.payoutBy } : {}),
           openedAt: p.openedAt,
         };

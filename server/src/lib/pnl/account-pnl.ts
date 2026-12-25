@@ -15,7 +15,7 @@
  * has two independent sides. Exact micro-units; one account, one type.
  */
 
-import { markKey, type Mark, type MarkKey } from "../ledger/mark.ts";
+import { markKey, type LastExit, type Mark, type MarkKey } from "../ledger/mark.ts";
 import type { Account, LedgerEvent } from "../ledger/types.ts";
 import { micro, sum, ZERO, type Micro } from "./dec.ts";
 import { effective, type LotMethod } from "./lots.ts";
@@ -29,6 +29,8 @@ export interface AccountInput {
   method: LotMethod;
   /** Each open position's mark, by account and contract (`markKey`). */
   marks: ReadonlyMap<MarkKey, Mark>;
+  /** By contract, for the held positions whose mark has no exit value. */
+  lastExits?: ReadonlyMap<string, LastExit>;
   /** Contracts whose market has closed and not yet paid at as_of. */
   pending: ReadonlySet<string>;
   /** What one contract is expected to pay, by contract. */
@@ -64,6 +66,7 @@ export function accountPnl(i: AccountInput) {
       asOf: i.asOf,
       method: i.method,
       mark: i.marks.get(markKey(i.account.id, id)) ?? null,
+      lastExit: i.lastExits?.get(id),
       pendingSettlement: i.pending.has(id),
       expectedPayout: i.expectedPayout.get(id) ?? null,
       decisionMid: i.decisionMid,
@@ -106,6 +109,8 @@ export function accountPnl(i: AccountInput) {
         .filter((p) => p.pnl.pending.is && p.pnl.pending.parts === null)
         .map((p) => p.contractId),
     },
+    /** What positions carried at cost are worth above it, for the drawdown: in no equity or P&L figure. */
+    uncounted: sum(positions.map((p) => p.pnl.uncounted)),
     flows,
     cash,
     equity: cash + sum(positions.map((p) => p.pnl.equityValue)),

@@ -697,6 +697,7 @@ void test("PI-5: a mark is used only for the position it was built for", () => {
     accountType: "live",
     venue: "polymarket",
     currency: "USD",
+    archived: false,
     asOf: T,
     cash,
     lockedInOrders: 0,

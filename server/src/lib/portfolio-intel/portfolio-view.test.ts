@@ -19,6 +19,7 @@ const balance = (over: Partial<Balances> = {}): Balances => {
     accountType: "paper",
     venue: "paper",
     currency: "USD",
+    archived: false,
     asOf: T,
     cash,
     lockedInOrders,
@@ -232,6 +233,35 @@ void test("paper and live are never combined, and a partial dollar total is neve
   assert.match(unpriced.ok ? "" : unpriced.reason, /no dollar rate for USDC/);
   const liveView = built({ accountType: "live", asOf: T, balances: [live], positions: [] });
   assert.equal(liveView.simulated, false);
+});
+
+void test("an account replaced by a reset is no equity, and its position is still listed", () => {
+  const ps = [
+    position({ accountId: "old", contractId: "c1" }),
+    position({ accountId: "new", contractId: "c2", costBasis: 30 }),
+  ];
+  const balances = [
+    balance({ accountId: "old", archived: true, cash: 9950, lockedInPositions: 50 }),
+    balance({ accountId: "new", cash: 970, lockedInPositions: 30 }),
+  ];
+  const state = ledgerPortfolio("paper", balances, ps, new Map());
+  assert.ok(state.ok);
+  const v = built({
+    accountType: "paper",
+    asOf: T,
+    balances,
+    positions: ps,
+    state: state.state,
+  });
+  assert.deepEqual([v.equityUsd, v.availableUsd, v.lockedCapitalUsd], [1000, 970, 30]);
+  assert.deepEqual([v.positions.length, v.open.costUsd], [2, 80]);
+  assert.deepEqual(v.parts.at(-1), { name: "unreconciled", usd: 0 });
+  assert.ok(v.parts.some((p) => /archived accounts/.test(p.name) && p.usd === -50));
+  assert.ok(v.partsSumExactly && v.reconciled);
+  assert.match(
+    v.warnings.join(" "),
+    /1 position\(s\) are held by archived accounts \(50 dollars\)/,
+  );
 });
 
 void test("the view ties out to the state sizing reads, and says when it does not", () => {

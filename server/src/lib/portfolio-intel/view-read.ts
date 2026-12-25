@@ -48,15 +48,18 @@ async function read(db: DB, type: AccountType, asOf: number, locked: ReadonlyMap
 
 export interface PaperView {
   view: ViewResult;
-  /** Orders that can still fill, across every paper account. */
-  working: { buys: number; sells: number; reservedUsd: number };
+  /** Orders that can still fill, across every paper account; `archivedUsd` is the part of `reservedUsd` in accounts a reset archived. */
+  working: { buys: number; sells: number; reservedUsd: number; archivedUsd: number };
   /**
    * Ended buys that filled more than the ledger holds, and what the missing part cost at most
    * (exactly, when the ledger holds none of it); null when the recorded fills do not show it.
+   * `archived` of them are in accounts a reset archived, whose cash is not in the figures.
    */
-  missing: { orders: number; usd: number | null };
-  /** Accounts that are not the live paper trading in progress, and what they are worth. */
-  apart: { replay: number; archived: number; equityUsd: number };
+  missing: { orders: number; usd: number | null; archived: number };
+  /** The replay accounts in the capital, and what they are worth. */
+  replay: { accounts: number; equityUsd: number };
+  /** What accounts a reset archived still hold: risk, but not capital. */
+  archived: { positions: number; valueUsd: number };
 }
 
 /**
@@ -84,7 +87,7 @@ async function fillsCost(db: DB, ids: readonly number[], asOf: number): Promise<
 }
 
 /**
- * The paper accounts' view, with their working orders and the replay and archived accounts in it.
+ * The paper accounts' view, with their working orders, the replay accounts in it and what archived ones still hold.
  * @param db the Drizzle client
  * @param asOf unix ms
  */
@@ -96,31 +99,35 @@ export async function storedPaperViewAt(db: DB, asOf: number): Promise<PaperView
   const all = [...orders.values()];
   const working = new Set(all.flatMap((w) => w.buys));
   const missing = buys.ok ? buys.orders.filter((o) => !working.has(o.orderId)) : [];
-  const replay = await paperAccountsOf(db, "replay");
-  const archived = (await paperAccountsOf(db, "live_paper")).filter((a) => a.replacedBy !== null);
-  const apart = new Set([...replay, ...archived].map((a) => a.account.id));
+  const old = new Set(balances.filter((b) => b.archived).map((b) => b.accountId));
+  const replay = new Set(
+    (await paperAccountsOf(db, "replay")).map((a) => a.account.id).filter((id) => !old.has(id)),
+  );
   const cash = balances
-    .filter((b) => apart.has(b.accountId))
+    .filter((b) => replay.has(b.accountId))
     .reduce((s, b) => s + (b.cashUsd ?? 0), 0);
-  const held = view.ok
-    ? view.positions.filter((p) => apart.has(p.accountId)).reduce((s, p) => s + p.valueUsd, 0)
-    : 0;
+  const heldBy = (ids: ReadonlySet<string>) =>
+    view.ok ? view.positions.filter((p) => ids.has(p.accountId)) : [];
+  const worth = (ids: ReadonlySet<string>) => heldBy(ids).reduce((s, p) => s + p.valueUsd, 0);
   return {
     view: buys.ok ? view : { ok: false, reason: buys.reason },
     working: {
       buys: working.size,
       sells: all.reduce((n, w) => n + w.sells, 0),
       reservedUsd: num(all.reduce((s, w) => s + w.reserved, 0n)),
+      archivedUsd: num([...orders].reduce((s, [id, w]) => (old.has(id) ? s + w.reserved : s), 0n)),
     },
     missing: {
       orders: missing.length,
+      archived: missing.filter((o) => old.has(o.accountId)).length,
       usd: await fillsCost(
         db,
         missing.map((o) => Number(o.orderId)),
         asOf,
       ),
     },
-    apart: { replay: replay.length, archived: archived.length, equityUsd: cash + held },
+    replay: { accounts: replay.size, equityUsd: cash + worth(replay) },
+    archived: { positions: heldBy(old).length, valueUsd: worth(old) },
   };
 }
 

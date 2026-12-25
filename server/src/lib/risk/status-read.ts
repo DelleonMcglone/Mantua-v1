@@ -45,7 +45,7 @@ export async function riskStatusAt(
     const p = await getPnl(db, type, k, null, asOf, "exit", now);
     return {
       pnl: p.accounts.reduce((s, a) => s + a.total, 0),
-      startEquity: p.accounts.reduce((s, a) => s + a.startEquity, 0),
+      startEquity: p.accounts.reduce((s, a) => s + a.startCapital, 0),
     };
   };
   const dd = await drawdownsAt(db, type, asOf, now);
