@@ -1,8 +1,10 @@
 # Proposal: an owner-authorized recovery from a permanent drawdown stop
 
-**Status: proposal for the founder, 2026-12-24. Nothing here is built.** The
-risk policy is unchanged. No recovery exception exists, and none may be added
-without the founder's approval.
+**Status: rules agreed by the founder, 2026-12-24. Nothing here is built.** The
+founder chose option C, to be built later (see "What the founder decided"). The
+risk policy is unchanged. Building this, writing the policy version and each
+merge still need the founder's separate approval. Until it is built, a 30% stop
+with nothing held is final.
 
 Scope: the paper accounts of Task 027. Live accounts are not covered.
 
@@ -402,7 +404,18 @@ during a season a working season limit. One gap remains in it: a breached loss
 limit can read "ok" while a losing position has no buyers. That gap must be
 closed first, because the restart relies on those limits.
 
-## Decisions for the founder
+## What the founder decided (2026-12-24)
+
+| Question                                 | Decision                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------- |
+| Is 30% the end, or is a way back wanted? | A signed way back: option C                                                       |
+| When to build it                         | Later. D-193 stands                                                               |
+| May a restart follow a total loss?       | Yes, on the same terms                                                            |
+| The values and the key                   | Accepted as proposed, with a new offline key                                      |
+| The policy text                          | Not approved yet. It comes back to the founder word for word before it is written |
+| PR #606                                  | To be updated, checked and reviewed. The merge needs a separate yes               |
+
+## The questions as they were put
 
 1. **Is 30% the end, or is a way back wanted?** A (the stop is final), B or C.
    Recommended: C if a way back is wanted.
