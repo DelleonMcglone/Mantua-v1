@@ -45,8 +45,9 @@
  *    one after the other: from about 150 ms each it cannot be made in time.
  *    A call that gave up is finished by the next one.
  *  - Times are of two clocks. Expiry and the lease are read on the server
- *    that runs, a late send on the database's. They must agree within the
- *    minute that the lease outlasts a preview by.
+ *    that runs, a late send on the database's. The server's may be at most
+ *    `COMMIT_GRACE_MS` (order-log-db.ts) behind the database's, less what a
+ *    slow commit takes; further behind, two runs can use the same room.
  */
 
 import { randomUUID } from "node:crypto";

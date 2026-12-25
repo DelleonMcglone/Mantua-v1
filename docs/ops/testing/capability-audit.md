@@ -521,5 +521,5 @@ Limits:
 - What the preview's own paper order has already filled is counted, so a run asked for after it can be refused. The refusal says so.
 - At most 200 earlier runs are counted. Runs that were never sent and have expired, or whose game has settled, are left out first. Over 200, or with one run whose log cannot be read, no new run is decided, and the reason names the run or the number. A run counts for at most 30 days.
 - **Time.** A decision takes about 135 answers of the database one after the other. From about 150 ms each it does not finish in the 20 seconds a call has, and the caller is told to ask again. The turn is given back then, unless a write is still unanswered: it is kept until that write is answered, or two minutes at most.
-- **Clocks.** The expiry and the turn are read on the server's clock, a late send on the database's. They must agree within a minute.
+- **Clocks.** The expiry and the turn are read on the server's clock, a late send on the database's. The server's clock may be at most 15 seconds behind the database's, and a slow commit uses up part of the same 15 seconds; further behind, two simulated runs can use the same room under a limit. A server's clock that is ahead only holds an unsent run's room longer.
 - Database tests of this run locally only, since CI has no database.
