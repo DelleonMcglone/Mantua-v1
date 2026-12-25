@@ -18,7 +18,7 @@ import {
   venueContractStatus,
 } from "../../db/schema/venue-data-contracts.ts";
 import { anyVenue } from "../venue-data/read-rows.ts";
-import { archivedAt } from "./archived.ts";
+import { archivedAt, replacedAccounts } from "./archived.ts";
 import { balancesAt, totalsByType, type Rate } from "./balances.ts";
 import type { ContractInfo } from "./portfolio-state.ts";
 import { held, positionsAt } from "./positions.ts";
@@ -84,15 +84,25 @@ export async function ratesOf(db: DB): Promise<Rate[]> {
   }));
 }
 
-/** One account type's accounts, their events, the markets closed and the accounts archived at as_of, and the lot method in force now. */
-export async function ledgerAt(db: DB, type: AccountType, asOf: number) {
+/** One account type's accounts, all their events, the contracts in them and the accounts resets replaced: the same whatever the as_of. */
+export async function ledgerRows(db: DB, type: AccountType) {
   const accounts = await accountsOf(db, type);
   const events = new Map<string, LedgerEvent[]>();
   for (const a of accounts) events.set(a.id, await eventsOf(db, a.id));
   const ids = [...new Set([...events.values()].flat().flatMap((e) => e.contractId ?? []))];
+  return { accounts, events, ids, replaced: await replacedAccounts(db, type) };
+}
+export type LedgerRows = Awaited<ReturnType<typeof ledgerRows>>;
+
+/**
+ * One account type's accounts, their events, the markets closed and the accounts archived at as_of, and the lot method in force now.
+ * @param rows the ledger, when the caller has read it for other times too
+ */
+export async function ledgerAt(db: DB, type: AccountType, asOf: number, rows?: LedgerRows) {
+  const { accounts, events, ids, replaced } = rows ?? (await ledgerRows(db, type));
   const status = await statusAt(db, ids, asOf);
   const closed = new Set(ids.filter((id) => ["closed", "settled"].includes(status.get(id) ?? "")));
-  const archived = await archivedAt(db, type, asOf);
+  const archived = archivedAt(replaced, asOf);
   return { accounts, events, ids, status, closed, archived, method: lotMethodAt(Date.now()) };
 }
 

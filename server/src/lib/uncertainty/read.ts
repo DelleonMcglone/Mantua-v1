@@ -9,7 +9,7 @@
 
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
-import { readOnce } from "../venue-data/read-once.ts";
+import { MINUTE, venueMeasure, WEEK_MEASURE_REUSE_MS } from "../venue-data/read-once.ts";
 import { contractsInWindow } from "../venue-data/read-rows.ts";
 import { noVigProbabilities } from "../../db/schema/odds-snapshots.ts";
 import { venueTopOfBook } from "../../db/schema/venue-data-books.ts";
@@ -45,8 +45,8 @@ export async function bookProbsAt(
 }
 
 /** In-flight and settled reads: parallel tool calls at one as_of share one query. */
-const cache = new Map<string, Promise<TopRow[][]>>();
-const riskCache = new Map<string, Promise<PriceRisk | null>>();
+const series = venueMeasure<TopRow[][]>(MINUTE, WEEK_MEASURE_REUSE_MS);
+const risks = venueMeasure<PriceRisk | null>(MINUTE, WEEK_MEASURE_REUSE_MS);
 
 /** Contracts whose top-of-book changes are held in memory at once. */
 export const TOPS_BATCH = 25;
@@ -78,8 +78,7 @@ export function contractsWithTops(
  */
 export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
   // one read per venue and minute: a slate evaluates many contracts at one as_of
-  const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
-  return readOnce(cache, key, () => readTopSeries(db, venue, asOf));
+  return series.at(venue, asOf, () => readTopSeries(db, venue, asOf));
 }
 
 /**
@@ -88,8 +87,8 @@ export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow
  * top-of-book changes, and many of them exhaust the heap.
  */
 export function forgetTopSeries(): void {
-  cache.clear();
-  riskCache.clear();
+  series.forget();
+  risks.forget();
 }
 
 async function readTopSeries(
@@ -136,8 +135,7 @@ async function readTopSeries(
  * @returns the measured price risk by bucket, or null without stored history
  */
 export function priceRiskAt(db: DB, venue: string, asOf: number): Promise<PriceRisk | null> {
-  const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
-  return readOnce(riskCache, key, async () => {
+  return risks.at(venue, asOf, async () => {
     const ids = await contractsWithTops(db, venue, asOf - PRICE_LOOKBACK_MS, asOf);
     const steps = noSteps();
     for (let i = 0; i < ids.length; i += TOPS_BATCH)

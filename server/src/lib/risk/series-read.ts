@@ -23,6 +23,7 @@ import type { DB } from "../../db/client.ts";
 import { replacementsOf } from "../ledger/archived.ts";
 import type { AccountType } from "../ledger/types.ts";
 import type { PeriodRow } from "../pnl/csv.ts";
+import type { PnlReads } from "../pnl/inputs-read.ts";
 import { pnlSeries, type Piece } from "../pnl/series-read.ts";
 import { drawdowns, type Day } from "./drawdown.ts";
 
@@ -62,8 +63,9 @@ export async function equityDays(
   type: AccountType,
   asOf: number,
   now: number = Date.now(),
+  reads?: PnlReads,
 ): Promise<Day[]> {
-  const s = await pnlSeries(db, type, "day", asOf, now);
+  const s = await pnlSeries(db, type, "day", asOf, now, reads);
   const replaced = await replacementsOf(db, type);
   const by = new Map<number, PeriodRow[]>();
   for (const r of s.rows) by.set(r.to, [...(by.get(r.to) ?? []), r]);
@@ -93,7 +95,8 @@ export async function drawdownsAt(
   type: AccountType,
   asOf: number,
   now: number = Date.now(),
+  reads?: PnlReads,
 ) {
-  const days = await equityDays(db, type, asOf, now);
+  const days = await equityDays(db, type, asOf, now, reads);
   return { days, ...drawdowns(days) };
 }

@@ -10,6 +10,7 @@ import type { DB } from "../../db/client.ts";
 import { preTradeChecks } from "../paper-trading/checks.ts";
 import { preTradeContext } from "../paper-trading/context-read.ts";
 import { micro } from "../pnl/dec.ts";
+import type { riskStatusAt } from "../risk/status-read.ts";
 import type { Assessment, Facts } from "../trade-quality/types.ts";
 import type { SourceSnapshot } from "./sources.ts";
 import type { PreviewInput } from "./types.ts";
@@ -44,6 +45,7 @@ export const risksPart = (f: Facts): SourceSnapshot["risks"] => ({
  * @param limitPrice the limit price (null for a market order)
  * @param venue the contract's venue
  * @param now unix ms
+ * @param risk Task 026's risk status at that moment, which the preview has read; null when that read failed
  */
 export async function preTradeFor(
   db: DB,
@@ -52,6 +54,7 @@ export async function preTradeFor(
   limitPrice: number | null,
   venue: string,
   now: number,
+  risk: Pick<Awaited<ReturnType<typeof riskStatusAt>>, "responses"> | null,
 ): Promise<SourceSnapshot["preTrade"]> {
   const order = {
     accountId: i.accountId,
@@ -65,7 +68,7 @@ export async function preTradeFor(
     links: null,
     previewId: null,
   };
-  const ctx = await preTradeContext(db, venue, order, now, "live_paper");
+  const ctx = await preTradeContext(db, venue, order, now, "live_paper", now, risk);
   const r = preTradeChecks(order, { ...ctx, preview: { required: false, reasons: [] } });
   return { reasons: r.reasons, warnings: r.warnings };
 }
