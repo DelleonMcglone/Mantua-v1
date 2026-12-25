@@ -2,7 +2,7 @@
  * The floating Ask Mantua assistant: what is open, and which of its two
  * conversations is in front. Pure, so the rules are tested without a page.
  *
- * - `analyze` is the research analyst (free questions signed out).
+ * - `analyze` is the research analyst (three questions signed out).
  * - `agent` is the signed-in Sports Agent conversation (trade commands).
  *
  * A conversation that has been opened stays mounted while the panel is

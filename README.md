@@ -265,9 +265,9 @@ with what they found.**
   ticket shows the hook's exact fee (Position / Fee / Fee rate / Total, 0% in the regular
   season), ends in an explicit **Trade executed** card, offers **Add funds** inline (a USDC
   transfer on the Arc network) when the balance is short, and never mentions gas, a network, or an address. Browsing
-  and matchup details are open to everyone; anonymous visitors also get **three free analyst
-  questions a day** (enforced server-side), after which chat and every transaction require
-  login.
+  and matchup details are open to everyone; a signed-out visitor can also ask the
+  analyst **three questions** (counted by the server), after which chat requires login, as
+  every transaction does.
 - **Automated hedging strategies.** Describe one in plain language ("take profit at 80% on the
   Chiefs"), confirm the structured preview, and it arms: evaluated on price and game-state
   ticks, sized under its own USDC cap, armed straight through the game and auto-disarmed when

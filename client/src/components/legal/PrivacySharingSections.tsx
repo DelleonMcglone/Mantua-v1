@@ -52,9 +52,10 @@ export function SharingAndRetentionSections() {
 
       <Section title="Cookies and similar technologies">
         <p>
-          We use session cookies to keep you signed in and local browser storage to remember
-          preferences such as your theme and to keep recently-touched pools and positions visible
-          while server reads warm up. Local storage never leaves your browser.
+          We use session cookies to keep you signed in, a cookie holding a random number to count
+          the questions you ask before signing in, and local browser storage to remember preferences
+          such as your theme and to keep recently-touched pools and positions visible while server
+          reads warm up. Local storage never leaves your browser.
         </p>
         <p>
           We use no third-party advertising cookies, no analytics pixels, and no session-replay
@@ -84,6 +85,10 @@ export function SharingAndRetentionSections() {
           </li>
           <li>
             <strong className="text-text">Server logs</strong> — 30 days.
+          </li>
+          <li>
+            <strong className="text-text">Counts of questions asked before signing in</strong> — 31
+            days. We keep a coded form of the cookie and of your IP address, not the question.
           </li>
           <li>
             <strong className="text-text">Audit log</strong> — one year.

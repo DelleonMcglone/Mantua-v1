@@ -27,14 +27,16 @@ import {
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
 import { EligibilityGate } from "@/features/eligibility/EligibilityGate.tsx";
+import { SignInFlow } from "@/features/eligibility/SignInFlow.tsx";
+import { browserStorage, dropDeclaration } from "@/features/eligibility/pending-attestation.ts";
 import { useEligibility } from "@/features/eligibility/use-eligibility.ts";
 import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
+import { useAccountEnd } from "@/features/auth/use-account-end.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
 import { api } from "./lib/api.ts";
 import { detectIntent as detectIntentImpl, leagueNav, type Intent } from "./lib/chat-intent.ts";
-import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
 import { FeaturedMatchup } from "./features/markets/schedule/FeaturedMatchup.tsx";
@@ -192,7 +194,7 @@ function sanitizeRouteForStorage(route: Route): Route | null {
     return null;
   if (route.kind === "agent") return { kind: "agent" };
   // A stored question would be re-asked on every refresh, spending one of
-  // the three free analyst questions each time.
+  // the visitor's three questions each time.
   if (route.kind === "analyze") return { kind: "analyze" };
   return route;
 }
@@ -292,6 +294,14 @@ export default function App() {
     if (authenticated) markBeenIn();
   }, [authenticated]);
   const beenIn = readBeenIn();
+  // Nothing an account left behind waits for the next person here: a queued
+  // question, or a confirmation that was never recorded.
+  useAccountEnd(authenticated ? (user?.id ?? null) : null, () => {
+    dropWaiting("agent");
+    dropWaiting("analyze");
+    dropDeclaration(browserStorage("sessionStorage"));
+  });
+
   // `/login` opens the login modal — after the access code, when needed.
   const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
@@ -634,7 +644,6 @@ export default function App() {
   const handleDisconnect = () => {
     // Signing out keeps the user on the home page, not the landing page.
     markBeenIn();
-    dropWaiting("agent");
     setAsk(withoutAgent);
     void logout();
   };
@@ -688,7 +697,7 @@ export default function App() {
   // re-detects intent and reaches the right conversation or page.
   const handleCommand = (text: string, spoken = false) => {
     // Freemium chat (owner decision 2026-08-18): logged-out users may ask
-    // the ANALYST, three free questions enforced server-side, but any
+    // the ANALYST, three questions counted by the server, but any
     // actionable command (trade, agent, portfolio…) demands login here.
     const intent = detectIntent(text);
     // One continuous thread, signed in or not: a question asked while the
@@ -765,7 +774,7 @@ export default function App() {
         onRetry={eligibility.retry}
         onSignOut={handleDisconnect}
       />
-      <LoginModal
+      <SignInFlow
         open={showLogin}
         onClose={() => {
           setShowLogin(false);
@@ -833,6 +842,7 @@ export default function App() {
         }}
         showAgent={authenticated}
         accountKey={user?.id ?? "signed-out"}
+        cleared={eligibility.gate === "clear"}
         onSubmit={handleCommand}
         context={contextShown(pageContext, askedWith) ? pageContext : null}
         onContext={() => {
@@ -840,11 +850,7 @@ export default function App() {
           usage.contextUsed();
           openAssistant(pageContext.view, pageContext.prompt);
         }}
-        placeholder={
-          authenticated
-            ? undefined
-            : "Ask the analyst — 3 free questions. Log in to trade and do more"
-        }
+        placeholder={authenticated ? undefined : "Ask about a game, a team or a market"}
       />
     </>
   );
@@ -872,7 +878,7 @@ function LeftColumn({ route, setRoute }: { route: Route; setRoute: (r: Route) =>
   return (
     <Board
       onAnalyze={(question) => {
-        // Free for everyone — the server meters 3 anonymous questions/day.
+        // Open to everyone: a signed-out visitor has three questions.
         setRoute({ kind: "analyze", question });
       }}
       onOpenLeague={(sport) => {
