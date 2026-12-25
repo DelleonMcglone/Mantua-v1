@@ -93,6 +93,9 @@ export async function storedPortfolioAt(
           teamKey: p.teamKey,
           contracts: p.contracts,
           costUsd: p.cost,
+          // what this position adds to the equity above; an archived one adds nothing to it
+          valueUsd: p.pending ? p.cost : (p.exitValue ?? p.cost),
+          ...(i.archived.has(p.accountId) ? { archived: true } : {}),
           ...(s ? { payoutBy: s.payoutBy } : {}),
           openedAt: p.openedAt,
         };
@@ -205,7 +208,8 @@ export async function storedAdditionAt(
       accountId: "proposed",
       ...x.held,
       contracts: c.contracts,
-      costUsd: q.stakeUsd,
+      // the cash that leaves, not rounded: the other holdings' costs are not either
+      costUsd: q.price * c.contracts,
       openedAt: asOf,
     },
   };

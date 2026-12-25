@@ -12,6 +12,7 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import * as schema from "../../db/schema/index.ts";
 import type { DB } from "../../db/client.ts";
+import { env } from "../../env.ts";
 import { msg, scripted, text, toolUse } from "../research/agent-fake.ts";
 import { chat } from "./conversation.ts";
 
@@ -64,6 +65,25 @@ void describe(
         "the earlier turn's question and answer, then the new message",
       );
       assert.match(JSON.stringify(sent.system), /2026_12_NYJ_MIA/);
+    });
+
+    it("offers the model the portfolio tools only while the owner's switch is on (plan B2)", async () => {
+      const cfg = env as { PORTFOLIO_INTEL?: string | undefined };
+      const was = cfg.PORTFOLIO_INTEL;
+      const offered = async (setting: string | undefined) => {
+        cfg.PORTFOLIO_INTEL = setting;
+        const model = scripted([msg([text("Hello.")], "end_turn")]);
+        await chat(db, model, null, "hi", NOW);
+        return (model.calls[0].tools ?? []).map((t) => ("name" in t ? t.name : ""));
+      };
+      try {
+        const off = await offered(undefined);
+        assert.ok(off.includes("exposure") && !off.some((n) => /^portfolio_/.test(n)));
+        const on = await offered("operator");
+        assert.deepEqual(on, [...off, "portfolio_change", "portfolio_joint_risk"]);
+      } finally {
+        cfg.PORTFOLIO_INTEL = was;
+      }
     });
 
     it("an unknown conversation id starts a new conversation; turns cannot be edited", async () => {

@@ -38,7 +38,7 @@ import {
 } from "../exposure/correlation-model.ts";
 import { PAIR_KINDS, type PairKind } from "../exposure/pairs.ts";
 import { isStoredModel } from "./models-read.ts";
-import { cmp, r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
+import { cmp, r6, r4, type IntelEvent, type IntelPosition } from "./types.ts";
 
 export const DEFAULT_FALLBACK_RHO = 0.1;
 export type Models = ReadonlyMap<string, CorrelationModel | null>;
@@ -177,15 +177,15 @@ export function eventGroups(
         venues: [...new Set(mine.map((p) => p.venue))].sort(),
         accounts: [...new Set(mine.map((p) => p.accountId))].sort(),
         positionIds: mine.map((p) => p.id).sort(),
-        costUsd: r2(cost),
+        costUsd: r6(cost),
         byOutcome: outcomes.map((o, k) => ({
           outcome: o,
           probability: probs ? probs[k] : null,
-          pnlUsd: r2(pnl[k]),
+          pnlUsd: r6(pnl[k]),
         })),
-        worstLossUsd: r2(Math.max(-worst, 0)),
-        lockedPnlUsd: r2(worst),
-        expectedPnlUsd: probs ? r2(pnl.reduce((a, x, k) => a + x * probs[k], 0)) : null,
+        worstLossUsd: r6(Math.max(-worst, 0)),
+        lockedPnlUsd: r6(worst),
+        expectedPnlUsd: probs ? r6(pnl.reduce((a, x, k) => a + x * probs[k], 0)) : null,
         hedgedShare: cost > 0 ? r4(Math.min(Math.max(1 - Math.max(-worst, 0) / cost, 0), 1)) : 0,
         duplicatedAcrossVenues: sides.flatMap((key) => {
           const [outcome, side] = key.split("|") as [string, "yes" | "no"];

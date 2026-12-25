@@ -178,17 +178,44 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   capital. An account's own cash, equity and P&L stay in its own rows, marked
   archived.
 - **Losses are kept.** The loss limits and the drawdown still count what an
-  archived account lost. The drawdown measures each account's result on that
-  account's own money, so a reset to any size leaves it as it was. A gain
-  in an archived account is measured on its replacement's money too, so a
-  small win cannot wipe out a large drawdown. After an account loses
-  everything the drawdown stays at 100%. Before, a reset on the day of a 10%
-  loss halved the drawdown to 5%.
-- **What a smaller reset still allows.** The drawdown is a percentage of the
-  account in use, as it is after a withdrawal. After a reset to a much
-  smaller account, a few dollars won there are a large percentage and can end
-  a drawdown that was large in dollars. Whether to allow that is the owner's
-  decision.
+  archived account lost, measured on that account's own money. After an
+  account loses everything the drawdown stays at 100%.
+- **The size of an account never makes a recovery** (owner's decision,
+  2026-12-24). A drawdown restriction is lifted only by winning back what
+  was lost: not by a reset to any size, a deposit, a withdrawal or another
+  account. Winning back a loss takes the dollars lost, or the percentage lost
+  of the money the gain is made on, whichever is more. So 50,000 that lost
+  15,000, was reset to
+  1,000, won 380 there and was reset to 50,000 has a drawdown of 29.2%, not
+  3.4%. On a larger account a gain counts as its share of that account, as
+  after any deposit. With no change of size nothing differs from before.
+- **Nor does it make a loss.** A position held through a reset moves the
+  drawdown as it would have with no reset, whatever the new size, and price
+  swings that cancel out leave nothing behind.
+- **A gain goes to its own account's losses first, the latest one first.** So
+  shrinking another account between a fall and the rise after it lifts nothing.
+- **With no more profit than before, the drawdown is never smaller than it was
+  then.** Opposite bets in an archived account and a new one do not end it. The
+  price of this rule: when both are down and the first recovers, the drawdown
+  can read higher than the second one's loss alone until that is won back too.
+- **A loss after a real recovery is measured on the money it is made on.**
+  Dollars won back on a small account end a drawdown. Losing as many afterwards
+  on a much larger one is a small percentage, and so a small drawdown.
+- **A market that closes, or has no buyers left, is no recovery.** Until it is
+  paid, a position keeps its last value in the drawdown, or what it was since offered
+  at or is expected to pay when that is less. Contracts bought after the
+  last buyer left count for no more than they cost. Before, it went back to its cost, so
+  a drawdown could end, and its restrictions with it, while the loss was still
+  to be booked.
+- **Losing everything is 100% for good:** all the money in use, or a loss
+  booked in an archived account that takes all of its own money with no other
+  strategy beside it. The account can be a small one a reset opened. No rule in
+  the policy ends it.
+- **Money that comes or goes changes no earlier result.** Each day is cut at
+  every deposit, withdrawal and reset. Before, money added later on the day of
+  a loss made that loss a smaller share: opening a 90,000 account beside one
+  that had just lost 3,000 of 10,000 turned a drawdown of 30% into 3% and its
+  restrictions off.
 - Accounts opened side by side, without a reset, still add up.
 - Nothing recorded was changed. Orders accepted before this correction stay,
   and the read-only `paper-exposure-audit` now checks them against the

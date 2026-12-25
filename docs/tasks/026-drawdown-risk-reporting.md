@@ -69,6 +69,9 @@ at once. Task 018's and Task 024's existing tests pass unchanged.
   the next status, whatever the day.
 - **Deposits during a drawdown:** neither end it nor hide it (the
   time-weighted index).
+- **Less money during a drawdown** (a withdrawal, a smaller paper reset): a
+  gain recovers the dollars won, not its larger percentage of what is left
+  (owner's decision, 2026-12-24).
 - **No trades in a period:** no drawdown, and the forward simulation says
   there is nothing to simulate when there is no equity.
 
@@ -121,6 +124,11 @@ after 1 March no season limit until the next season.
   snapshots already stored keep what they said.
 
 ## What is not built
+
+- **The recovery rule in the forward simulation.** It starts from today's
+  drawdown and treats every later gain as a percentage of the account. After a
+  reset to a smaller account during a drawdown it shows the drawdown ending
+  sooner than the risk status will.
 
 - **Drawdown response for open positions.** A response gates new sizes
   and calls only; nothing reduces a position already held. That is the

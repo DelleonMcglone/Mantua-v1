@@ -24,6 +24,7 @@ export const PRICE_COMPARISON_MODULES = [
   "lib/attribution/trades-read.ts",
   "lib/attribution/clv.ts",
   "lib/portfolio-intel/change-analysis.ts",
+  "lib/portfolio-intel/change-report.ts",
   "lib/portfolio-intel/constraints.ts",
   "lib/portfolio-intel/context.ts",
   "lib/portfolio-intel/dependency.ts",
@@ -41,6 +42,7 @@ export const PRICE_COMPARISON_MODULES = [
   "lib/portfolio-intel/scenario-risk.ts",
   "lib/portfolio-intel/sensitivity.ts",
   "lib/portfolio-intel/types.ts",
+  "lib/portfolio-intel/view-read.ts",
 ];
 const SRC = new URL("../../", import.meta.url);
 const check = (src: string) => payoutRouteViolations(src).map((v) => v.why);

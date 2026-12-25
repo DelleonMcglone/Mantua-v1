@@ -279,11 +279,7 @@ void describe(
       await settle(db, T + 2 * DAY, "1");
       await run(T + 2 * DAY + 5000);
       // 400 contracts at 0.35 paid 400: the account ends at 10,000 - 1,200 + 260
-      near(
-        Math.round((await drawdown(T + 3 * DAY)) * 1000) / 1000,
-        0.096,
-        "940 of 10,000, the gain counted on both accounts' money",
-      );
+      near(Math.round((await drawdown(T + 3 * DAY)) * 1000) / 1000, 0.094, "940 of 10,000");
     });
 
     void it("a gain in a small archived account does not wipe out a large new account's drawdown", async () => {

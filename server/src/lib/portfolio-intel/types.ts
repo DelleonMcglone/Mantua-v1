@@ -64,6 +64,14 @@ export interface IntelPosition {
   contracts: number;
   /** Dollars paid, fees included: the most the position can lose. */
   costUsd: number;
+  /**
+   * What the position counts for in the capital figure it is analysed with
+   * (the ledger's exit value, or its cost where the ledger has none).
+   * Absent: its cost.
+   */
+  valueUsd?: number;
+  /** Held by an account a reset archived: its cash and value are in no capital figure. */
+  archived?: boolean;
   /** Per-contract payout by outcome where the contract's rules differ from 1 / 0 (a half-paying tie). */
   payoutBy?: Readonly<Record<string, number>>;
   openedAt: number;
@@ -75,5 +83,8 @@ export const ADVISORY_NOTE =
 /** Plain code-unit order: the same on every machine, whatever its locale. */
 export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export const r2 = (x: number): number => Math.round(x * 100) / 100 + 0;
+/** Half a cent goes away from zero, so a loss and the cost it is made of round alike. */
+export const r2 = (x: number): number => (Math.sign(x) * Math.round(Math.abs(x) * 100)) / 100 + 0;
+/** To the ledger's own unit, a millionth of a dollar: figures stay exact until they are shown. */
+export const r6 = (x: number): number => (Math.sign(x) * Math.round(Math.abs(x) * 1e6)) / 1e6 + 0;
 export const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;

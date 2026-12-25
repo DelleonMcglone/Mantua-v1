@@ -5,7 +5,7 @@
  * Quarantined rows are never read (D-139 condition 6).
  */
 
-import { and, desc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
   venueBookSnapshots,
@@ -58,16 +58,55 @@ export function latestStats(db: DB, ids: string[], asOf: Date) {
     .orderBy(t.contractId, desc(t.observedAt), desc(t.id));
 }
 
-/** Latest stored book of one contract at or before `asOf`. */
-export async function latestBook(db: DB, contractId: string, asOf: Date) {
+/**
+ * Latest stored book of one contract at or before `asOf`.
+ * @param only `withBids`: the latest that has any
+ */
+export async function latestBook(
+  db: DB,
+  contractId: string,
+  asOf: Date,
+  only: { withBids?: boolean } = {},
+) {
   const t = venueBookSnapshots;
   const rows = await db
     .select()
     .from(t)
-    .where(and(eq(t.contractId, contractId), lte(t.receivedAt, asOf), isNull(t.quarantinedAt)))
+    .where(
+      and(
+        eq(t.contractId, contractId),
+        lte(t.receivedAt, asOf),
+        isNull(t.quarantinedAt),
+        only.withBids ? sql`jsonb_array_length(${t.bids}) > 0` : undefined,
+      ),
+    )
     .orderBy(desc(t.receivedAt), desc(t.id))
     .limit(1);
   return rows.at(0) ?? null;
+}
+
+/**
+ * The lowest price one contract was offered at, in the newest stored book at
+ * or before `asOf` and every one received after `after`; null when it was not.
+ * Taken in the database: a day of books can hold more levels than fit a call.
+ */
+export async function lowestAsk(db: DB, contractId: string, after: Date, asOf: Date) {
+  const newest = await latestBook(db, contractId, asOf);
+  if (!newest) return null;
+  const t = venueBookSnapshots;
+  const rows = await db
+    .select({ price: sql<string | null>`min((ask ->> 0)::numeric)` })
+    .from(t)
+    .crossJoin(sql`jsonb_array_elements(${t.asks}) as ask`)
+    .where(
+      and(
+        eq(t.contractId, contractId),
+        or(eq(t.id, newest.id), gt(t.receivedAt, after)),
+        lte(t.receivedAt, asOf),
+        isNull(t.quarantinedAt),
+      ),
+    );
+  return n(rows.at(0)?.price ?? null);
 }
 
 /** The feed's last heartbeat at or before `asOf`. */

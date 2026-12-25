@@ -146,6 +146,8 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
     accounts: balances.accounts.length,
     positions,
     capital,
+    /** The accounts a reset archived: their positions are risk, and no part of `capital.equity`. */
+    archived,
     games: meta,
     /** Each game's two-way P(home | decided): only ever turned into payout regions. */
     pHome,
