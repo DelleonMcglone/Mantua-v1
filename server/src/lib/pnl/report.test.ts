@@ -248,7 +248,7 @@ void describe("the P&L report (Task 023)", () => {
       groups: null,
       final,
       notFinalBecause: final ? [] : ["paper-1: the tie-out fails"],
-      states: { ends: [end], periods: [p], archivedAtStart: new Set<string>() },
+      states: { ends: [end], periods: [p] },
     });
     const md = renderPnl(end.asOf, [{ result: result(true), series, feed, methods: [] }]);
     assert.match(md, /^## PAPER accounts — all time$/m);

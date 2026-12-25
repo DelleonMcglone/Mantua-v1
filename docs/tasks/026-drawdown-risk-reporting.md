@@ -133,26 +133,31 @@ Finding SF-017. Task 023's P&L carries a position at its cost once its market ha
 closed or it has no buyers left. The loss on it left the loss limits until it was
 paid, and a breached limit could read ok.
 
-- **The loss limits now count such a position at what the market last showed,**
-  when that is less than its cost: its last exit value, or what it is offered at
-  or expected to pay when that is less still.
-- **A gain that cannot be sold offsets no loss.** The limits are on realized and
-  unrealized loss, and unrealized P&L is the exit value less the cost basis (Task
-  023). A winner that nobody buys, or whose market has closed, has no exit value,
-  so it counts at its cost until it can be sold or its payout is stored.
-- **A stored payout counts from the moment it is stored,** won or lost, though the
-  engine books it later: the ledger dates the payment at that moment.
-- **A period starts from the values known when it began,** so a result is counted
-  once, in the period in which the market or the payout showed it. The equity it
-  starts from includes the same values, so the next day's limits are a share of
-  what was left.
-- **One exception, on the strict side.** The time a final score was learned is not
-  read, so a period cannot start from it. A loss known from the score alone, below
-  what the market last showed, counts again in each day, week or season that begins
-  before the payout is stored, and in the one in which it is stored. A gain, a
-  payout or a refund never counts twice.
-- **Not changed:** P&L, equity, the tie-out and every report still carry the
-  position at its cost, and the policy file and stored records are as they were.
+The founder decided on 2026-12-24 how the loss limits read the policy's "realized +
+unrealized loss" (`server/src/lib/risk/recognized.ts`):
+
+- **A gain offsets a loss only when somebody can take it.** An unrealized gain with
+  no price offered now (no buyers, a stale book, a closed market) and no stored
+  payout offsets nothing, and is no capital when the next period starts.
+- **Each loss is recognized once,** on the day (in the week, in the season) it was
+  learned: when the market showed it, when the final score was stored, or when the
+  payout was stored, whichever came first. It stays in the capital the next
+  period's limits are a share of, and in the drawdown.
+- **What comes later recognizes only what is left.** A settlement, payout, refund or
+  correction counts the difference from what had been recognized. A payout counts
+  from the moment it is stored, though the engine books it later.
+- **Buyers leaving is not a loss.** A gain counted on an earlier day is kept until the
+  market or a payout shows less, but it adds nothing to a later day.
+
+A period starts from the figure the one before it ended on, so a position's days,
+weeks and seasons each add up to its final result. The time a score was learned comes
+from the game revisions (`event_revisions`). When a game has none, a loss known only
+from its score counts when the payout is stored. A period does not hold its first
+millisecond, for any event of the ledger (`pnl/periods.ts`).
+
+Not changed: the limits' percentages, the periods, the recovery rules, the drawdown,
+the policy file and stored records. P&L, equity, the tie-out and every report still
+carry the position at its cost.
 
 ## What is not built
 

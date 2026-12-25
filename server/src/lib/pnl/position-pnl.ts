@@ -34,6 +34,8 @@ export interface PositionInput {
   expectedPayout: number | null;
   /** What the venue paid for one contract, when that was stored by as_of, booked or not. */
   storedPayout?: number | undefined;
+  /** What the final score stored by as_of pays for one contract, when nobody buys it now. */
+  knownPayout?: number | undefined;
   /** When its mark has no exit value or is the settlement payout: the last one it had, and the most it can be worth (`lastExitAt`). */
   lastExit?: LastExit | undefined;
   /** The decision-time mid of each linked Task 020 call, by call id. */
@@ -90,17 +92,9 @@ export function positionPnl(i: PositionInput) {
     !held || pending || exit === null ? NONE : parts(exit + exitFee, cost, fees + exitFee, exec);
   /** What the venue's stored payout pays for the holding, from the moment it was stored. */
   const paid = held && i.storedPayout !== undefined ? mul(micro(i.storedPayout), quantity) : null;
-  const least = (a: Micro, b: Micro | null): Micro => (b !== null && b < a ? b : a);
-  /**
-   * What the holding is worth to the loss limits, less what the P&L counts of
-   * it. A stored payout counts from the moment it was stored: the ledger books
-   * it later but dates it then. Until then a holding carried at cost counts for
-   * what the market last showed, and never for more than it cost: a gain that
-   * nobody can sell and nobody has paid is not unrealized P&L, so it offsets
-   * no loss. A period starts from these values, all known at as_of.
-   */
-  const limitBase = (value: Micro): Micro => value - cost - fees - carried.total;
-  const atMarket = least(priced, cost + fees);
+  /** Somebody buys it now: a fresh price in an open market. */
+  const sellable = held && !pending && live?.current?.exitValue != null;
+  const known = held && i.knownPayout !== undefined ? mul(micro(i.knownPayout), quantity) : null;
   return {
     method: i.method,
     asOf: i.asOf,
@@ -138,15 +132,17 @@ export function positionPnl(i: PositionInput) {
      * pay when that is less.
      */
     uncounted: atCost ? worth - cost - fees : ZERO,
-    /** For the loss limits, in a period that starts at as_of. */
-    limitAtStart: paid !== null ? limitBase(paid) : atCost ? limitBase(atMarket) : ZERO,
     /**
-     * And in one that ends at as_of: also what a losing result is expected to
-     * pay. When a result was learned is not stored, so a period cannot start
-     * from it; a loss known from the score alone counts again in each period
-     * that begins before the payout is stored.
+     * What the loss limits may recognize of the holding above its basis (Task
+     * 026, `risk/recognized.ts`). `firm` is a gain or loss that stands: what the
+     * stored payout pays, or the exit value somebody offers now. Null when there
+     * is neither; then it is worth at most `most`, from what the market last
+     * showed and the payout of a result stored by as_of.
      */
-    limitAtEnd: paid !== null ? limitBase(paid) : atCost ? limitBase(least(atMarket, due)) : ZERO,
+    recognize: {
+      firm: paid !== null ? paid - cost - fees : sellable ? carried.total : null,
+      most: (known !== null && known < priced ? known : priced) - cost - fees,
+    },
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */
     equityValue: !held ? ZERO : exit !== null && !pending ? exit : cost + fees,
     carried,

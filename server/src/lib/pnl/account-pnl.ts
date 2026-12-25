@@ -33,6 +33,8 @@ export interface AccountInput {
   lastExits?: ReadonlyMap<string, LastExit>;
   /** By contract, what the venue paid, for the payouts stored by as_of. */
   storedPayouts?: ReadonlyMap<string, number>;
+  /** By contract, what the final score stored by as_of pays. */
+  knownPayouts?: ReadonlyMap<string, number>;
   /** Contracts whose market has closed and not yet paid at as_of. */
   pending: ReadonlySet<string>;
   /** What one contract is expected to pay, by contract. */
@@ -71,6 +73,7 @@ export function accountPnl(i: AccountInput) {
       mark: i.marks.get(markKey(i.account.id, id)) ?? null,
       lastExit: i.lastExits?.get(id),
       storedPayout: i.storedPayouts?.get(id),
+      knownPayout: i.knownPayouts?.get(id),
       pendingSettlement: i.pending.has(id),
       expectedPayout: i.expectedPayout.get(id) ?? null,
       decisionMid: i.decisionMid,
@@ -115,9 +118,6 @@ export function accountPnl(i: AccountInput) {
     },
     /** What positions carried at cost are worth above it, for the drawdown: in no equity or P&L figure. */
     uncounted: sum(positions.map((p) => p.pnl.uncounted)),
-    /** What the loss limits count of them beyond the P&L, for a period that ends and one that starts at as_of (`position-pnl.ts`). */
-    limitAtEnd: sum(positions.map((p) => p.pnl.limitAtEnd)),
-    limitAtStart: sum(positions.map((p) => p.pnl.limitAtStart)),
     flows,
     cash,
     equity: cash + sum(positions.map((p) => p.pnl.equityValue)),

@@ -4,10 +4,8 @@
  * and the season, today's drawdown, and the policy in force. Read-only:
  * a breach is reported, never acted on.
  *
- * The P&L carries a position at its cost once its market has closed or
- * nobody buys it. The loss limits count what the market last showed for it
- * when that is less, and its payout from the moment it is stored (`limits`,
- * Task 023), so a loss stays a loss, in the period it was learned in.
+ * The loss limits count that P&L with the open positions as `recognized.ts`
+ * recognizes them: no gain nobody can take, and each loss once.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -16,10 +14,11 @@ import { getExposure } from "../exposure/get-exposure.ts";
 import { exposureInputs } from "../exposure/positions-read.ts";
 import { keyOf } from "../exposure/types.ts";
 import type { AccountType } from "../ledger/types.ts";
-import { num } from "../pnl/dec.ts";
+import { num, sum, ZERO } from "../pnl/dec.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
 import { lossBase } from "./loss-base.ts";
 import { limitsAt } from "./policy.ts";
+import { beyondPnl, capitalBeyondPnl, recognizedAt, statesUntil } from "./recognized.ts";
 import { drawdownsAt } from "./series-read.ts";
 import { riskStatus } from "./status.ts";
 
@@ -50,25 +49,29 @@ export async function riskStatusAt(
     }));
   const loss = async (k: "day" | "nfl_week" | "season") => {
     const p = await getPnl(db, type, k, null, asOf, "exit", now);
-    const waiting = new Map(p.states.periods.map((x) => [x.accountId, x.limits]));
-    const at = (id: string, end: "start" | "end") => num(waiting.get(id)?.[end] ?? 0n);
+    const { states, archived } = await statesUntil(db, type, k, p.period.start, p.lotMethod);
+    const accounts = p.states.ends.map((end) => {
+      const before = states.get(end.accountId) ?? [];
+      const start = before.at(-1)?.account;
+      const first = recognizedAt(before);
+      return {
+        // what the limits recognize at the end less at the start, beyond the P&L between them
+        change:
+          beyondPnl(end, recognizedAt([...before, { at: end.asOf, account: end }])) -
+          (start ? beyondPnl(start, first) : ZERO),
+        // an account a reset had archived by then gave no capital, so neither does what it held
+        capital: start && !archived.has(end.accountId) ? capitalBeyondPnl(start, first) : ZERO,
+      };
+    });
+    const total = (of: (a: (typeof p.accounts)[number]) => number) =>
+      p.accounts.reduce((s, a) => s + of(a), 0);
     return {
-      pnl: p.accounts.reduce(
-        (s, a) => s + a.total + at(a.accountId, "end") - at(a.accountId, "start"),
-        0,
-      ),
+      pnl: total((a) => a.total) + num(sum(accounts.map((a) => a.change))),
       startEquity: await lossBase(
         db,
         type,
         p.period,
-        // an account a reset had archived by then gave no capital, so neither does what it held
-        p.accounts.reduce(
-          (s, a) =>
-            s +
-            a.startCapital +
-            (p.states.archivedAtStart.has(a.accountId) ? 0 : at(a.accountId, "start")),
-          0,
-        ),
+        total((a) => a.startCapital) + num(sum(accounts.map((a) => a.capital))),
       ),
     };
   };

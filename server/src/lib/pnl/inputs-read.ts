@@ -22,6 +22,7 @@ import type { AccountType } from "../ledger/types.ts";
 import type { Facts } from "../trade-quality/types.ts";
 import type { AccountInput } from "./account-pnl.ts";
 import type { LotMethod } from "./lots.ts";
+import { resultAt } from "./result-read.ts";
 
 /** The lot method in force when P&L is produced: it applies to all history. */
 export { lotMethodAt } from "../ledger/settings.ts";
@@ -88,6 +89,7 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
     }
     // one waiting to be paid is carried at cost: its mark is for the drawdown alone
     const marks = await marksAt(db, open, asOf);
+    const knownPayouts = new Map<string, number>();
     const lastExits = new Map<string, LastExit>();
     for (const p of open) {
       const m = marks.get(markKey(p.accountId, p.contractId));
@@ -102,6 +104,13 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
             asOf,
           ),
         );
+      if (m?.current?.exitValue == null || p.status === "pending settlement") {
+        const spec = await getSpec(db, p.contractId, asOf);
+        const game = info.get(p.contractId)?.gameId;
+        const result = spec && game ? await resultAt(db, game, asOf) : null;
+        const pays = spec && result ? predictedPayout(spec.spec, result).payout : null;
+        if (typeof pays === "number") knownPayouts.set(p.contractId, pays);
+      }
     }
     inputs.push({
       account,
@@ -111,6 +120,7 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
       marks,
       lastExits,
       storedPayouts,
+      knownPayouts,
       pending: new Set(waiting.map((p) => p.contractId)),
       expectedPayout,
       decisionMid,
