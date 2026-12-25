@@ -18,11 +18,13 @@
  */
 
 import { readFileSync } from "node:fs";
+import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { capabilityOn } from "../capabilities.ts";
-import { gameVenueRows } from "../market-intel/game-rows.ts";
+import { gameVenueRows, type GameVenueRow } from "../market-intel/game-rows.ts";
 import { storedComparisonLoader } from "../market-intel/loader.ts";
 import { getConsensus } from "../odds/read.ts";
+import { recordActivity, type Activity } from "../ops-activity.ts";
 import { assessSlate } from "../trade-quality/assess-read.ts";
 import { getMarket } from "../venue-data/read.ts";
 import { scheduleGames } from "../venue-data/store-mappings.ts";
@@ -123,6 +125,38 @@ export const slateOpportunities: AssistantTool<Record<string, never>> = {
   },
 };
 
+/**
+ * Plan B1: the line on /ops/events (`ops-activity.ts`) for a game's venue rows, one per
+ * conversation or decision. A caller that names neither (a test, a script) leaves none.
+ */
+export function comparisonLine(
+  game: string,
+  asker: { conversationId?: string | undefined; decisionId?: string | undefined },
+  rows: readonly Pick<GameVenueRow, "restriction">[],
+): Activity | null {
+  const from = asker.decisionId
+    ? `decision ${asker.decisionId}`
+    : asker.conversationId
+      ? `conversation ${asker.conversationId}`
+      : null;
+  if (!from || rows.length === 0) return null;
+  const withheld = rows.every((r) => r.restriction === "restricted");
+  return {
+    about: "venue-comparison",
+    key: `${from} ${game} ${withheld ? "withheld" : "read"}`,
+    title: "Venue comparison of a game",
+    happened: [
+      `${from}, game ${game}: ${withheld ? "every venue row was restricted" : "venue rows were read"}`,
+    ],
+    affects: ["the comparison only: no order, limit or forecast"],
+    mantuaDid: [
+      withheld
+        ? "withheld prices, sources and match verdicts"
+        : "read the rows whose source is cleared and withheld any that is restricted",
+    ],
+  };
+}
+
 export const compareGame: AssistantTool<{ gameId: string }> = {
   name: "compare_game",
   description:
@@ -130,7 +164,7 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
   kind: "read",
   external: false,
   input: z.object({ gameId }).strict(),
-  run: async ({ gameId: id }, { db, now }) => {
+  run: async ({ gameId: id }, { db, now, conversationId, decisionId }) => {
     const doc = JSON.parse(readFileSync(SLATE_009, "utf8")) as {
       asOf: string;
       week: number;
@@ -138,6 +172,11 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
     };
     const line = doc.lines.find((l) => l.gameId === id) ?? null;
     const c = await getConsensus(db, id, new Date(now));
+    const venues = capabilityOn("MARKET_INTEL", "operator")
+      ? await gameVenueRows(id, MODEL_PROVIDER, storedComparisonLoader(db), now)
+      : null;
+    const activity = venues && comparisonLine(id, { conversationId, decisionId }, venues.venues);
+    if (activity) waitUntil(recordActivity(db, activity, now));
     return {
       gameId: id,
       explanation: line
@@ -157,9 +196,7 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
             note: CONSENSUS_NOTE,
           }
         : null,
-      ...(capabilityOn("MARKET_INTEL", "operator")
-        ? await gameVenueRows(id, MODEL_PROVIDER, storedComparisonLoader(db), now)
-        : {}),
+      ...venues,
     };
   },
 };

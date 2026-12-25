@@ -54,7 +54,7 @@ void describe(
     const db: DB = drizzle({ client: pool, schema });
     let lock: pg.PoolClient | null = null;
     const wipe = () =>
-      db.execute(testWipe(["model_usage", "monitor_alert_deliveries", "monitor_alerts"]));
+      db.execute(testWipe(["model_usage", "monitor_alerts", "monitor_alert_deliveries"]));
     before(async () => {
       lock = await pool.connect();
       await lock.query("select pg_advisory_lock(12012)");

@@ -82,7 +82,9 @@ export function routingBench(switches: readonly string[]) {
     mock.timers.reset();
     mock.timers.enable({ apis: ["Date"], now: at });
   };
-  const wipeRuns = () => db.execute(testWipe(["simulated_order_events"]));
+  // The alerts before their deliveries, as their writer takes them: a line may still be being written.
+  const wipeRuns = () =>
+    db.execute(testWipe(["simulated_order_events", "monitor_alerts", "monitor_alert_deliveries"]));
   const clean = async () => {
     await db.execute(WIPE);
     await wipeRuns();

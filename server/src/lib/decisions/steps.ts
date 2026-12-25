@@ -84,7 +84,7 @@ export async function runStep(
   const parsed = p.tool.input.parse(p.input);
   const { value: result, ms } = await timed(() =>
     p.tool
-      .run(parsed, { db, now: ctx.now, accountId: ctx.accountId })
+      .run(parsed, { db, now: ctx.now, accountId: ctx.accountId, decisionId: d.id })
       .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
   );
   await addStep(
