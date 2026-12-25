@@ -358,7 +358,74 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     }
   });
 
-  void it("whatever became of its attempts, a run counts for what it can still fill", async () => {
+  /** The database's own clock, unix ms. */
+  const databaseNow = async (): Promise<number> => {
+    const r = await pool.query<{ ms: string }>(
+      "SELECT floor(date_part('epoch', clock_timestamp()) * 1000)::bigint AS ms",
+    );
+    return Number(r.rows[0]?.ms);
+  };
+
+  void it("an attempt recorded before the expiry and committed after it is not missed by a run decided in between", async () => {
+    const c = await pool.connect();
+    try {
+      // By the real clock, which is the database's: the preview expires five seconds from now
+      // (`seed` sets the clock an hour on).
+      clock.now = (await databaseNow()) - 55_000 - HOUR;
+      await seed();
+      on();
+      const at = clock.now;
+      const a = await stored({ size: 380 });
+      let dead = false;
+      const gone = () => Promise.reject(new Error("the process is gone"));
+      await runRouting(db, a.id, true, {
+        log: (l) => ({
+          ...l,
+          append: async (e, after, ticket) => {
+            if (dead) await gone();
+            await l.append(e, after, ticket);
+            dead = e.type === "intent";
+            if (dead) await gone();
+          },
+          wrote: (after, ticket) => (dead ? gone() : l.wrote(after, ticket)),
+          readAll: () => (dead ? gone() : l.readAll()),
+        }),
+      }).catch(() => null);
+      const events = await log(a.id);
+      assert.deepEqual(
+        events.map((e) => e.type),
+        ["baseline", "intent"],
+      );
+      const intent = events.at(1);
+      assert.ok(intent?.type === "intent");
+      const attempt = { type: "attempt", key: intent.key, attempt: 1, windowMs: 1_000, at };
+      await c.query("BEGIN");
+      const { rows } = await c.query<{ ms: number }>(
+        `INSERT INTO simulated_order_events (run_id, writer, write_no, seq, event)
+         VALUES ($1, gen_random_uuid(), 1, 3, $2) RETURNING date_part('epoch', recorded_at) * 1000 AS ms`,
+        [`routing:${a.id}`, JSON.stringify(attempt)],
+      );
+      assert.ok(rows[0].ms < a.expiresAt, "recorded in time");
+      while ((await databaseNow()) <= a.expiresAt + 200)
+        await new Promise((ok) => setTimeout(ok, 50));
+      freeze(await databaseNow());
+      await status(db, clock.now - 1, "open");
+      await book(db, clock.now - 1, [["0.49", "2000"]], [["0.50", "2000"]]);
+      await heartbeat(db, clock.now - 1);
+      const b = await ran((await stored({ size: 380 })).id);
+      await c.query("COMMIT");
+      assert.deepEqual([b.status, b.filled], ["not_routed", 0]);
+      assert.match(b.reason ?? "", /maximum per position/);
+      assert.equal((await ran(a.id)).filled, 380);
+      assert.equal(heldOf(await account()), 380);
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+      clock.now = T + 1000 * HOUR;
+    }
+  });
+
+  void it("whatever became of its attempts, a run counts for what it can still fill, and just after its expiry never for less", async () => {
     clock.now = Date.parse("2026-11-29T15:00:00Z");
     try {
       await seed();
@@ -384,10 +451,17 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
       };
       grow([]);
       assert.equal(all.length, 10 + 75 + 100);
-      for (const seq of all) {
+      for (const [seq, justExpired] of all.flatMap((s) => [
+        [s, false] as const,
+        [s, true] as const,
+      ])) {
         await wipeRuns();
+        const validUntil = justExpired ? (await databaseNow()) - 1_000 : p.expiresAt;
+        freeze(validUntil + 1);
         const events: ExecEvent[] = [
-          ...head,
+          ...head.map((e) =>
+            e.type === "intent" ? { ...e, intent: { ...e.intent, validUntil } } : e,
+          ),
           ...seq.flatMap((t, i): ExecEvent[] => [
             { type: "attempt", key, attempt: i + 1, windowMs: 1_000, at },
             ...t.end.map((type): ExecEvent => ({ type, key, at })),
@@ -396,10 +470,11 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
         const l = databaseLog(`routing:${p.id}`);
         for (const [i, e] of events.entries()) await l.append(e, i, {});
         const inTime = seq.filter((t) => !t.late).length;
-        if (inTime > 0) await recordedAt(p.id, `LIMIT ${String(inTime)}`, p.expiresAt - 1);
-        const name = JSON.stringify(seq);
+        if (inTime > 0) await recordedAt(p.id, `LIMIT ${String(inTime)}`, validUntil - 1);
+        const name = JSON.stringify({ seq, justExpired });
         const may = seq.some((t) => !t.late && t.end[0] !== "not_sent");
-        assert.equal(heldOf(await account()), may ? 300 : 0, `counted: ${name}`);
+        // just expired, an attempt in time may still come to light: it holds its room
+        assert.equal(heldOf(await account()), may || justExpired ? 300 : 0, `counted: ${name}`);
         const r = await ran(p.id);
         // A late attempt left in doubt, which the executor does not write: it is never called ended.
         const doubt = seq.some(
@@ -407,7 +482,12 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
         );
         const none = doubt ? "unfinished" : "not_filled";
         assert.deepEqual([r.status, r.filled], may ? ["filled", 300] : [none, 0], name);
-        assert.equal(heldOf(await account()), may ? 300 : 0, `counted after: ${name}`);
+        // "not filled" is said only of a run that is given up in the log, which counts for nothing at once
+        const holds = may || (doubt && justExpired);
+        assert.equal(heldOf(await account()), holds ? 300 : 0, `counted after: ${name}`);
+        // the order was not sent after its expiry
+        const sends = (await log(p.id)).filter((e) => e.type === "attempt").length;
+        assert.equal(sends, seq.length, name);
       }
     } finally {
       clock.now = T + 1000 * HOUR;

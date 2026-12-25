@@ -228,9 +228,9 @@ void test("an order that ended unsent counts for nothing; one that may have land
   };
   const later = intent.validUntil;
   assert.equal(counts(at, attempt(1), notSent, gone), 0);
-  assert.equal(counts(later, attempt(1), notSent), 0);
-  // it can still be sent again
+  // it can still be sent again; when it no longer can is for `databaseRuns` to say
   assert.equal(counts(at, attempt(1), notSent), 10);
+  assert.equal(counts(later, attempt(1), notSent), 10);
   // each may have landed, whatever was learnt or decided since
   assert.equal(counts(later, attempt(1), gone), 10);
   assert.equal(counts(later, attempt(1), absent, gone), 10);

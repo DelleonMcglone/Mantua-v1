@@ -64,6 +64,15 @@ const connect = (pool: Pool) => pool.connect();
 type Client = Awaited<ReturnType<typeof connect>>;
 
 const MAX_WAIT_MS = 5_000;
+/**
+ * How long after an order's expiry an attempt recorded before it may still
+ * come to light. `recorded_at` is set inside the insert and seen by others
+ * only after the commit, and three waits lie between, each ended by the
+ * server after `MAX_WAIT_MS` at the most: the rest of the insert
+ * (`statement_timeout`), the pause until the commit is asked for
+ * (`idle_in_transaction_session_timeout`), and the commit (a statement too).
+ */
+export const COMMIT_GRACE_MS = 3 * MAX_WAIT_MS;
 
 /** Every write of a run takes this lock first, held to the end of its transaction. */
 const TURN = "SELECT pg_advisory_xact_lock(hashtext('simulated_order_events'), hashtext($1))";
@@ -262,12 +271,12 @@ interface Row {
   event: unknown;
 }
 interface Head extends Row {
-  /** When the database recorded it, and its clock at the read: unix ms. */
+  /** When the database recorded it, and its clock when the read began: unix ms. */
   ms: number;
   now_ms: number;
 }
 const HEADS = `SELECT run_id, seq, event, date_part('epoch', recorded_at) * 1000 AS ms,
-    date_part('epoch', clock_timestamp()) * 1000 AS now_ms
+    date_part('epoch', statement_timestamp()) * 1000 AS now_ms
   FROM simulated_order_events WHERE event->>'type' IN ('intent', 'attempt', 'not_sent', 'timed_out', 'acked')`;
 
 const read = ({ run_id, seq, event }: Row): ExecEvent => {
@@ -317,8 +326,8 @@ function sentOf(heads: readonly Head[]) {
         key: e.key,
         contractId,
         unsent: tried && !inTime,
-        /** It was not sent and can no longer be. */
-        never: !inTime && validUntil <= now,
+        /** It was not sent, can no longer be, and no attempt in time can still come to light. */
+        never: !inTime && validUntil + COMMIT_GRACE_MS <= now,
       },
     ];
   });

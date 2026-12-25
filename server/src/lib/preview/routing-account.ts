@@ -94,16 +94,17 @@ export function mostUsd(fees: FeeParams, contracts: number, limitMicro: bigint |
 
 /**
  * What one run's order bought, or may still buy. One that did not reach the
- * venue, with nothing in doubt, is over once it cannot be sent again.
+ * venue, with nothing in doubt, is over once it is given up in the log. One
+ * that only expired is left out by `databaseRuns`, by the database's clock.
  */
 export function boughtBy(
   o: LocalOrder,
   fees: FeeParams,
   now: number,
 ): Omit<Extra, "what" | "accountId"> | null {
-  const { contractId, qty, limitPriceMicro, validUntil } = o.intent;
+  const { contractId, qty, limitPriceMicro } = o.intent;
   const notSent = o.attempts === 0 || (o.status === "not_placed" && !mayStillLand(o));
-  const neverSent = notSent && (o.abandoned !== null || validUntil <= now);
+  const neverSent = notSent && o.abandoned !== null;
   const over =
     neverSent ||
     (["filled", "cancelled", "rejected"].includes(o.status) && o.filledQty === o.venueFilledQty);
