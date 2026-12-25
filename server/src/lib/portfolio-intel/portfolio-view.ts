@@ -24,6 +24,9 @@
  * An account given twice makes the view refuse. A position with a
  * negative or unreadable quantity is left out, listed in the warnings,
  * and the view is not reconciled.
+ * An account replaced by a reset (`ledger/archived.ts`) is no part of
+ * equity: its cash is left out, its positions are listed and valued, and
+ * their value is taken off again as a part of its own.
  * Fees are a memo: they are already inside cash and inside cost.
  *
  * Paper and live are never combined: a balance or a position of the other
@@ -191,22 +194,29 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
   const open = rows.filter((x) => x.p.status === "open");
   const pending = rows.filter((x) => x.p.status === "pending settlement");
 
-  const cash = total(i.balances.map((b) => micro(b.cashUsd)));
-  const available = total(i.balances.map((b) => micro(b.availableUsd)));
+  const archived = new Set(i.balances.filter((b) => b.archived).map((b) => b.accountId));
+  const active = i.balances.filter((b) => !b.archived);
+  const cash = total(active.map((b) => micro(b.cashUsd)));
+  const available = total(active.map((b) => micro(b.availableUsd)));
   const lockedOrders = total(
-    i.balances.map((b) => micro(b.lockedInOrders * (rate.get(b.accountId) ?? 1))),
+    active.map((b) => micro(b.lockedInOrders * (rate.get(b.accountId) ?? 1))),
   );
   const openValue = total(open.map((x) => x.value));
   const pendingValue = total(pending.map((x) => x.value));
   const openCost = total(open.map((x) => x.cost));
   const pendingCost = total(pending.map((x) => x.cost));
   const unreconciled = cash - available - lockedOrders;
-  const equity = cash + openValue + pendingValue;
+  const outside = rows.filter((x) => archived.has(x.p.accountId));
+  const outsideValue = total(outside.map((x) => x.value));
+  const equity = cash + openValue + pendingValue - outsideValue;
   const parts: { name: string; micro: Micro }[] = [
     { name: "available", micro: available },
     { name: "locked in resting orders", micro: lockedOrders },
     { name: "open positions (at value)", micro: openValue },
     { name: "pending settlement (at value)", micro: pendingValue },
+    ...(outside.length > 0
+      ? [{ name: "less positions of archived accounts (not capital)", micro: -outsideValue }]
+      : []),
     { name: "unreconciled", micro: unreconciled },
   ];
 
@@ -263,6 +273,9 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
     : null;
   const stale = rows.filter((x) => x.basis !== "current exit value");
   const staleValue = total(stale.map((x) => x.value));
+  const staleInEquity = total(
+    stale.filter((x) => !archived.has(x.p.accountId)).map((x) => x.value),
+  );
   const inconsistent = held.filter((p) => p.inconsistent);
   const mismatched = rows.filter((x) => x.mismatched);
   const reconciled =
@@ -282,7 +295,9 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
     cashUsd: num(cash),
     availableUsd: num(available),
     lockedInOrdersUsd: num(lockedOrders),
-    lockedCapitalUsd: num(lockedOrders + openCost + pendingCost),
+    lockedCapitalUsd: num(
+      lockedOrders + openCost + pendingCost - total(outside.map((x) => x.cost)),
+    ),
     open: {
       positions: open.length,
       costUsd: num(openCost),
@@ -309,7 +324,7 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
       valueUsd: num(x.value),
     })),
     staleShareOfEquity:
-      equity > 0n ? Math.round((Number(staleValue) / Number(equity)) * 10_000) / 10_000 : 0,
+      equity > 0n ? Math.round((Number(staleInEquity) / Number(equity)) * 10_000) / 10_000 : 0,
     fees: fees ? { paidUsd: num(fees.paid), estimatedEvents: fees.estimated } : null,
     positions: rows.map((x) => ({
       accountId: x.p.accountId,
@@ -358,6 +373,11 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
       ...(stale.length > 0
         ? [
             `${String(stale.length)} position(s) are valued on a stale or missing mark (${String(num(staleValue))} dollars): equity is not a current value`,
+          ]
+        : []),
+      ...(outside.length > 0
+        ? [
+            `${String(outside.length)} position(s) are held by archived accounts (${String(num(outsideValue))} dollars): they count against the limits and are not in equity`,
           ]
         : []),
       ...(pending.length > 0

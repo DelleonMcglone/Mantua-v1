@@ -70,6 +70,8 @@ export interface IntelPosition {
    * Absent: its cost.
    */
   valueUsd?: number;
+  /** Held by an account a reset archived: its cash and value are in no capital figure. */
+  archived?: boolean;
   /** Per-contract payout by outcome where the contract's rules differ from 1 / 0 (a half-paying tie). */
   payoutBy?: Readonly<Record<string, number>>;
   openedAt: number;

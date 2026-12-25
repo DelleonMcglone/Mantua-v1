@@ -31,7 +31,7 @@ export function renderReport(r: PortfolioReport, runId: string): string {
     "",
     "## Equity and P&L",
     "",
-    `Equity ${n(sum((a) => a.endEquity))}; cash ${n(r.balances.totals.byCurrency.map((c) => `${String(c.cash)} ${c.currency}`).join(", ") || 0)}; available ${n(r.balances.totals.byCurrency.map((c) => `${String(c.available)} ${c.currency}`).join(", ") || 0)}.`,
+    `Equity ${n(sum((a) => a.endCapital))}; cash ${n(r.balances.totals.byCurrency.map((c) => `${String(c.cash)} ${c.currency}`).join(", ") || 0)}; available ${n(r.balances.totals.byCurrency.map((c) => `${String(c.available)} ${c.currency}`).join(", ") || 0)}.`,
     `${r.kind === "daily" ? "The day's" : "The period's"} P&L: realized ${n(sum((a) => a.realized.all.total))}, change in unrealized ${n(sum((a) => a.unrealizedChangeOnExitMarks.total))}, pending settlement ${n(sum((a) => a.pending.total))} (expected, in neither).`,
     ...r.pnl.accounts.map(
       (a) =>

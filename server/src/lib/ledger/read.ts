@@ -17,6 +17,7 @@ import {
   venueContractMappings,
   venueContractStatus,
 } from "../../db/schema/venue-data-contracts.ts";
+import { archivedAt } from "./archived.ts";
 import { balancesAt, totalsByType, type Rate } from "./balances.ts";
 import type { ContractInfo } from "./portfolio-state.ts";
 import { held, positionsAt } from "./positions.ts";
@@ -82,7 +83,7 @@ export async function ratesOf(db: DB): Promise<Rate[]> {
   }));
 }
 
-/** One account type's accounts, their events, the markets closed at as_of, and the lot method in force now. */
+/** One account type's accounts, their events, the markets closed and the accounts archived at as_of, and the lot method in force now. */
 export async function ledgerAt(db: DB, type: AccountType, asOf: number) {
   const accounts = await accountsOf(db, type);
   const events = new Map<string, LedgerEvent[]>();
@@ -90,7 +91,8 @@ export async function ledgerAt(db: DB, type: AccountType, asOf: number) {
   const ids = [...new Set([...events.values()].flat().flatMap((e) => e.contractId ?? []))];
   const status = await statusAt(db, ids, asOf);
   const closed = new Set(ids.filter((id) => ["closed", "settled"].includes(status.get(id) ?? "")));
-  return { accounts, events, ids, status, closed, method: lotMethodAt(Date.now()) };
+  const archived = await archivedAt(db, type, asOf);
+  return { accounts, events, ids, status, closed, archived, method: lotMethodAt(Date.now()) };
 }
 
 /**
@@ -118,6 +120,7 @@ export async function getBalances(
     balancesAt(a, l.events.get(a.id) ?? [], asOf, {
       ...opts,
       lockedInOrders: locked?.get(a.id) ?? 0,
+      archived: l.archived.has(a.id),
     }),
   );
   return { accountType: type, asOf, accounts, totals: totalsByType(accounts, type) };

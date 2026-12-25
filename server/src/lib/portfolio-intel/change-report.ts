@@ -77,7 +77,7 @@ const SIMULATED_TOPICS: readonly string[] = ["tail loss", "drawdown"];
 const CENT = 0.01;
 
 const SCOPE_NOTE =
-  "All paper accounts count as one portfolio here, archived and replay accounts included.";
+  "All paper accounts count as one portfolio here, replay accounts included. An account archived by a reset adds no capital, but what it still holds counts as risk.";
 const BASIS_NOTE =
   "Losses and gains are measured from what was paid, to the end of the games, and shares of capital are of cash plus what was paid. The fall from the peak compares the cash and payouts there would be then with the highest value so far.";
 const REDUCTION_NOTE = "What is taken off is counted at its current exit value in those shares.";
@@ -176,19 +176,28 @@ const atMost = (x: number): string => dollars(Math.ceil(x * 100 - 1e-6) / 100);
 
 /** What the figures leave out or lean on in this portfolio, said only when it applies. */
 export function paperNotes(
-  p: Pick<PaperView, "working" | "missing" | "apart"> & { view: Extract<ViewResult, { ok: true }> },
+  p: Pick<PaperView, "working" | "missing" | "replay" | "archived"> & {
+    view: Extract<ViewResult, { ok: true }>;
+  },
 ): string[] {
-  const { view, working, missing, apart } = p;
+  const { view, working, missing, replay, archived } = p;
   const partly = view.positions.filter((x) => x.liquidity === "partly exitable").length;
   const out: string[] = [];
   if (working.buys > 0)
     out.push(
-      `${String(working.buys)} paper buy order(s) are still working. The preview's "Portfolio impact" section counts them as if they had filled; the figures here do not. They hold back ${dollars(working.reservedUsd)}, and if they fill, up to that much more can be lost.`,
+      `${String(working.buys)} paper buy order(s) are still working. The preview's "Portfolio impact" section counts them as if they had filled; the figures here do not. They hold back ${dollars(working.reservedUsd)}${working.archivedUsd > 0 ? ` (${dollars(working.archivedUsd)} of it in accounts a reset archived, whose cash is not counted)` : ""}, and if they fill, up to that much more can be lost.`,
     );
-  if (missing.orders > 0)
+  if (missing.orders > 0) {
+    const cash =
+      missing.archived === 0
+        ? "and cash, available cash and equity still include the money for them."
+        : missing.archived === missing.orders
+          ? "and neither is the money for them: accounts a reset archived made them, and their cash is not counted."
+          : `and cash, available cash and equity still include the money for those of accounts in use. ${String(missing.archived)} of the orders are of accounts a reset archived, whose cash is not counted.`;
     out.push(
-      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts ${missing.usd === null ? "whose cost the recorded fills do not show" : `that cost up to ${atMost(missing.usd)}`} are in none of the figures here, and cash, available cash and equity still include the money for them. "Portfolio impact" counts them.`,
+      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts ${missing.usd === null ? "whose cost the recorded fills do not show" : `that cost up to ${atMost(missing.usd)}`} are in none of the figures here, ${cash} "Portfolio impact" counts them.`,
     );
+  }
   if (working.sells > 0)
     out.push(
       `${String(working.sells)} paper sell order(s) are still working: the contracts they offer are counted as held, and a loss they offset would grow if they fill.`,
@@ -197,9 +206,13 @@ export function paperNotes(
     out.push(
       `${String(partly)} position(s) are only partly exitable now: the part the stored bids would not take counts as zero in what the portfolio is worth.`,
     );
-  if (apart.replay + apart.archived > 0)
+  if (replay.accounts > 0)
     out.push(
-      `Capital here includes ${String(apart.replay)} replay and ${String(apart.archived)} archived account(s) worth ${dollars(apart.equityUsd)} of the ${dollars(view.equityUsd)}: every share of capital and the fall from the peak look smaller for it.`,
+      `Capital here includes ${String(replay.accounts)} replay account(s) worth ${dollars(replay.equityUsd)} of the ${dollars(view.equityUsd)}: every share of capital and the fall from the peak look smaller for it.`,
+    );
+  if (archived.positions > 0)
+    out.push(
+      `${String(archived.positions)} position(s) worth ${dollars(archived.valueUsd)} now are held by accounts a reset archived. The figures count what they can lose, and capital, with the cash and cost it is made of, leaves them out. The risk policy measures a loss there on that account's own money, so no fall from the peak after a bad week is given while they are held.`,
     );
   return out;
 }

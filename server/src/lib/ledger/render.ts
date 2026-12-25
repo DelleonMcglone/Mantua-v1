@@ -44,10 +44,10 @@ export function renderType(r: TypeReport): string[] {
           "| --- | --- | --- | --- | --- | --- | --- | --- |",
           ...r.balances.accounts.map(
             (b) =>
-              `| ${b.accountId} | ${b.currency} | ${n(b.cash)} | ${n(b.lockedInOrders)} | ${n(b.lockedInPositions)} | ${n(b.pendingSettlement)} | ${n(b.available)} | ${b.usdRate ? `${n(b.cashUsd)} (rate ${n(b.usdRate.usd)}: ${b.usdRate.source})` : "not converted: no rate"} |`,
+              `| ${b.accountId}${b.archived ? " (archived)" : ""} | ${b.currency} | ${n(b.cash)} | ${n(b.lockedInOrders)} | ${n(b.lockedInPositions)} | ${n(b.pendingSettlement)} | ${n(b.available)} | ${b.usdRate ? `${n(b.cashUsd)} (rate ${n(b.usdRate.usd)}: ${b.usdRate.source})` : "not converted: no rate"} |`,
           ),
           "",
-          `${label} total in dollars: ${r.balances.totals.cashUsd === null ? "not shown, because a currency has no dollar rate" : n(r.balances.totals.cashUsd)}.`,
+          `${label} total in dollars: ${r.balances.totals.cashUsd === null ? "not shown, because a currency has no dollar rate" : n(r.balances.totals.cashUsd)}${r.balances.totals.archivedAccounts > 0 ? ", without the cash of archived accounts" : ""}.`,
           "",
         ]
       : []),

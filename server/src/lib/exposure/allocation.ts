@@ -4,6 +4,8 @@
  *
  *   capital    equity, cash, capital in open positions at cost and at
  *              exit value, pending settlement, available
+ *              (an archived account's positions are in these figures and
+ *              against the limits, but not in equity)
  *   by group   cost and exit value by venue, account, game, team, week,
  *              contract type, call type, signal version and thesis
  *   limits     each Task 018 limit: used, remaining, the share used, and
@@ -22,6 +24,8 @@ export interface Capital {
   equity: number;
   cash: number;
   available: number;
+  /** What archived accounts' positions cost: they are not in equity. */
+  archivedAtCost?: number;
 }
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -36,6 +40,8 @@ export function capitalView(capital: Capital, positions: readonly ExposurePositi
     cash: r2(capital.cash),
     available: r2(capital.available),
     inPositionsAtCost: r2(sum(open, (p) => p.cost)),
+    /** The part of the positions, at cost, held by archived accounts: against the limits, not in equity. */
+    inArchivedAccounts: r2(capital.archivedAtCost ?? 0),
     /** Positions with no value at all count at cost here; `stale` lists marks that are not current. */
     inPositionsAtExit: r2(sum(open, (p) => p.exitValue ?? p.cost)),
     pendingSettlement: r2(

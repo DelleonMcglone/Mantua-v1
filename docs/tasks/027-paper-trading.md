@@ -159,6 +159,68 @@ an order made from them still passes the checks above. The exposure and
 risk reports still show held positions only, dated by when each position was
 first opened, so their day and week use can read lower than the checks'.
 
+## Correction (2026-12-24): a reset does not add capital
+
+Until this correction the cash of an account archived by a reset still
+counted as capital. One reset of a 10,000 account gave 20,000 of capital, so
+a buy of 380 dollars passed a per-position limit that should be 200.
+
+- **What an archived account gives.** Nothing: neither its cash nor what its
+  positions are worth is capital, and none of it is available. It takes no
+  orders, so none of it can be traded with again. When a position in it
+  pays out, capital does not change.
+- **What still counts.** Its positions, and any order the engine has not yet
+  cancelled, count in every limit until they end.
+- **When.** An account is archived from the moment its replacement opens
+  (`ledger/archived.ts`). A time before that reads as it was.
+- **Everywhere the same.** Sizing, previews, placement, exposure, risk
+  status, the portfolio totals and reports, and attribution use this
+  capital. An account's own cash, equity and P&L stay in its own rows, marked
+  archived.
+- **Losses are kept.** The loss limits and the drawdown still count what an
+  archived account lost, measured on that account's own money. After an
+  account loses everything the drawdown stays at 100%.
+- **The size of an account never makes a recovery** (owner's decision,
+  2026-12-24). A drawdown restriction is lifted only by winning back what
+  was lost: not by a reset to any size, a deposit, a withdrawal or another
+  account. Winning back a loss takes the dollars lost, or the percentage lost
+  of the money the gain is made on, whichever is more. So 50,000 that lost
+  15,000, was reset to
+  1,000, won 380 there and was reset to 50,000 has a drawdown of 29.2%, not
+  3.4%. On a larger account a gain counts as its share of that account, as
+  after any deposit. With no change of size nothing differs from before.
+- **Nor does it make a loss.** A position held through a reset moves the
+  drawdown as it would have with no reset, whatever the new size, and price
+  swings that cancel out leave nothing behind.
+- **A gain goes to its own account's losses first, the latest one first.** So
+  shrinking another account between a fall and the rise after it lifts nothing.
+- **With no more profit than before, the drawdown is never smaller than it was
+  then.** Opposite bets in an archived account and a new one do not end it. The
+  price of this rule: when both are down and the first recovers, the drawdown
+  can read higher than the second one's loss alone until that is won back too.
+- **A loss after a real recovery is measured on the money it is made on.**
+  Dollars won back on a small account end a drawdown. Losing as many afterwards
+  on a much larger one is a small percentage, and so a small drawdown.
+- **A market that closes, or has no buyers left, is no recovery.** Until it is
+  paid, a position keeps its last value in the drawdown, or what it was since offered
+  at or is expected to pay when that is less. Contracts bought after the
+  last buyer left count for no more than they cost. Before, it went back to its cost, so
+  a drawdown could end, and its restrictions with it, while the loss was still
+  to be booked.
+- **Losing everything is 100% for good:** all the money in use, or a loss
+  booked in an archived account that takes all of its own money with no other
+  strategy beside it. The account can be a small one a reset opened. No rule in
+  the policy ends it.
+- **Money that comes or goes changes no earlier result.** Each day is cut at
+  every deposit, withdrawal and reset. Before, money added later on the day of
+  a loss made that loss a smaller share: opening a 90,000 account beside one
+  that had just lost 3,000 of 10,000 turned a drawdown of 30% into 3% and its
+  restrictions off.
+- Accounts opened side by side, without a reset, still add up.
+- Nothing recorded was changed. Orders accepted before this correction stay,
+  and the read-only `paper-exposure-audit` now checks them against the
+  corrected capital.
+
 ## What is not built
 
 - **Live execution and its fills:** the paper-vs-live comparison reports

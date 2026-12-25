@@ -77,7 +77,15 @@ export async function getPnl(
     if (type === "live" && reconciled !== "matched")
       reasons.push(`${x.accountId}: not matched to the venue (${String(reconciled)})`);
     const dollars = dollarView(x, usdRate(x.currency, p.start, o), usdRate(x.currency, p.end, o));
-    accounts.push(accountView(x, mark, dollars, reconciled));
+    accounts.push(
+      accountView(
+        x,
+        mark,
+        dollars,
+        { start: start.archived.has(x.accountId), end: end.archived.has(x.accountId) },
+        reconciled,
+      ),
+    );
   }
   return {
     accountType: type,

@@ -28,7 +28,7 @@ const { TIE_RATE } = await import("../contract-spec/rates.ts");
 const { buy, ev, fee, sell } = await import("../ledger/ledger-fake.ts");
 const { appendEvents } = await import("../ledger/store.ts");
 const { vaultFrom } = await import("../ledger/vault.ts");
-const { createPaperAccount } = await import("../paper-trading/accounts.ts");
+const { createPaperAccount, resetPaperAccount } = await import("../paper-trading/accounts.ts");
 const { book, CID, heartbeat, seedContract, settle, status, WIPE } =
   await import("../paper-trading/paper-db-fake.ts");
 const { micro } = await import("../pnl/dec.ts");
@@ -628,6 +628,27 @@ void describe(
         assert.match(part.notes[0], /up to \$40\.00/);
       }));
 
+    void it("missing fills of an archived account: said, and that its cash is not counted", async () =>
+      undone(async (tx) => {
+        const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
+        await order(tx, { ...ended, fill: [0.78, 1] });
+        await resetPaperAccount(tx, vault, A, {
+          newId: "paper-fig-new",
+          at: T - 1000,
+          note: "test",
+          capital: micro("4000"),
+        });
+        const c = await report(tx);
+        compare(c, [], [], { cash: 4000, peak: 4000, note: "archived, missing fills" });
+        assert.match(c.notes[0], /^1 ended paper buy.*neither is the money for them/);
+        assert.doesNotMatch(c.notes[0], /still include/);
+        // a buy still working there: said, and not in the cash locked
+        await order(tx, { quantity: 100, reserve: "46.2375" });
+        const more = await report(tx);
+        compare(more, [], [], { cash: 4000, peak: 4000, note: "archived, working" });
+        assert.match(more.notes[0], /\$46\.24 \(\$46\.24 of it in accounts a reset archived/);
+      }));
+
     void it("missing fills with no recorded cost: said without a figure", async () =>
       undone(async (tx) => {
         const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
@@ -720,11 +741,60 @@ void describe(
           note: "replay",
         });
         assert.ok(
-          c.notes.some((x) =>
-            /1 replay and 0 archived account\(s\) worth \$1000000\.00 of/.test(x),
-          ),
+          c.notes.some((x) => /1 replay account\(s\) worth \$1000000\.00 of/.test(x)),
           JSON.stringify(c.notes),
         );
+      }));
+
+    void it("an archived account gives no capital, and what it still holds is counted and said", async () =>
+      undone(async (tx) => {
+        const kept = await hold(tx, CID, 100, 0.5);
+        await resetPaperAccount(tx, vault, A, {
+          newId: "paper-fig-new",
+          at: T - 1000,
+          note: "test",
+          capital: micro("4000"),
+        });
+        const c = await report(tx);
+        const worth = 100 * (BID - feeAt(BID));
+        assert.ok(Math.abs(c.ledger.equityUsd - 4000) < 1e-6, "the new account's money alone");
+        const row = (key: string) => c.rows.find((r) => r.key === key)?.current;
+        assert.deepEqual(
+          [row("positions"), row("cost"), row("worst_case")],
+          [1, round(kept.paid, 2), round(kept.paid, 2)],
+        );
+        assert.equal(row("worst_case_share"), round(kept.paid / 4000, 4));
+        // that account's losses are measured on its own money: none here says how far they would fall
+        assert.equal(row("drawdown_bad_week"), null);
+        const fall = c.tradeoffs.find((t) => t.topic === "drawdown");
+        assert.equal(fall?.direction, "not comparable");
+        assert.doesNotMatch(fall.text, /%|response/);
+        // it takes no orders, so a change that sells there is no change that can be made
+        const sale = await paperChangeReport(tx, {
+          add: [],
+          reduce: [{ positionId: `${A}:${CID}`, contracts: 100 }],
+        });
+        assert.ok(sale.status === "unavailable");
+        assert.match(sale.reason, /archived, which takes no orders/);
+        const said = c.notes.filter((x) => /archived\. The figures count/.test(x));
+        assert.equal(said.length, 1, JSON.stringify(c.notes));
+        assert.ok(said[0].startsWith(`1 position(s) worth $${worth.toFixed(2)} now`), said[0]);
+        assert.ok(!c.notes.some((x) => x.startsWith("Capital here includes")));
+      }));
+
+    void it("an archived position worth more than the new account does not take the section away", async () =>
+      undone(async (tx) => {
+        const kept = await hold(tx, CID, 2000, 0.05);
+        await resetPaperAccount(tx, vault, A, {
+          newId: "paper-fig-new",
+          at: T - 1000,
+          note: "test",
+          capital: micro("500"),
+        });
+        const c = await report(tx);
+        const row = (key: string) => c.rows.find((r) => r.key === key)?.current;
+        assert.ok(2000 * (BID - feeAt(BID)) > 500);
+        assert.equal(row("worst_case_share"), round(kept.paid / 500, 4));
       }));
 
     void it("settled and not paid yet: that is the reason, not a missing price", async () =>
