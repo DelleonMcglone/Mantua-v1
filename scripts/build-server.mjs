@@ -21,9 +21,10 @@
 // pure ESM (its only CJS — the SDK — is inlined from pass 1 and carries that
 // banner with it), so adding the banner there too would re-declare __cr.
 import { build } from "esbuild";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { checkFunctionFiles, docsPlugin } from "./function-files.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -72,6 +73,7 @@ const external = rootPackages()
   .filter((name) => !ALWAYS_BUNDLE.has(name))
   .flatMap((name) => [name, `${name}/*`]);
 
+const serverOut = join(root, "api/_server.mjs");
 await build({
   entryPoints: [join(root, "server/src/app.ts")],
   bundle: true,
@@ -79,7 +81,19 @@ await build({
   format: "esm",
   external,
   alias: { "@circle-fin/developer-controlled-wallets": dcwOut },
-  outfile: join(root, "api/_server.mjs"),
+  outfile: serverOut,
+  plugins: [docsPlugin(root, join(root, "api"))],
 });
+
+const { includeFiles } = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")).functions[
+  "api/index.ts"
+];
+const shipped = checkFunctionFiles(
+  readFileSync(serverOut, "utf8"),
+  root,
+  join(root, "api"),
+  includeFiles ?? "",
+);
+console.log(`the function reads ${String(shipped.length)} repository files:`, shipped.join(", "));
 
 console.log("built api/_dcw.mjs + api/_server.mjs");
