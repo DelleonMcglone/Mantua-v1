@@ -29,7 +29,7 @@ import type { DB } from "../../db/client.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { accountPnl, type AccountPnl } from "../pnl/account-pnl.ts";
 import { sum, ZERO, type Micro } from "../pnl/dec.ts";
-import { accountInputs } from "../pnl/inputs-read.ts";
+import { pnlReads, type PnlReads } from "../pnl/inputs-read.ts";
 import type { LotMethod } from "../pnl/lots.ts";
 import { periodAt, type PeriodKind } from "../pnl/periods.ts";
 import type { PositionPnl } from "../pnl/position-pnl.ts";
@@ -103,6 +103,7 @@ const needsEarlier = (a: AccountPnl, start: number): boolean =>
  * @param type paper or live
  * @param kind day, NFL week or season
  * @param start the period's start
+ * @param reads the run's reads, when it asks for more than this
  * @returns by account: its states at the period's start and, as far back as they matter, at the
  *   starts before it, in time order; and the accounts archived at the start
  */
@@ -112,11 +113,12 @@ export async function statesUntil(
   kind: PeriodKind,
   start: number,
   method: LotMethod,
+  reads: PnlReads = pnlReads(db, type),
 ) {
   const out = new Map<string, State[]>();
   let archived: ReadonlySet<string> | null = null;
   for (let at = start, more = true; more; at = periodAt(kind, at - 1).start) {
-    const read = await accountInputs(db, type, at, method);
+    const read = await reads.inputs(at, method);
     archived ??= read.archived;
     more = false;
     const earlier = periodAt(kind, at - 1).start;

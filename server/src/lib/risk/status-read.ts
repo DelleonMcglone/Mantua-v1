@@ -16,6 +16,7 @@ import { keyOf } from "../exposure/types.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { num, sum, ZERO } from "../pnl/dec.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
+import { pnlReads } from "../pnl/inputs-read.ts";
 import { lossBase } from "./loss-base.ts";
 import { limitsAt } from "./policy.ts";
 import { beyondPnl, capitalBeyondPnl, recognizedAt, statesUntil } from "./recognized.ts";
@@ -33,6 +34,8 @@ export async function riskStatusAt(
   asOf: number,
   now: number = Date.now(),
 ) {
+  // the day, the week, the season and the drawdown share one read of the ledger and of each boundary
+  const reads = pnlReads(db, type);
   const e = await getExposure(db, type, asOf);
   const positions = (await exposureInputs(db, type, asOf)).positions;
   const capitalBy = (key: "factor" | "signal" | "venue" | "settlementSource") =>
@@ -48,8 +51,8 @@ export async function riskStatusAt(
         .map((p) => p.contractId),
     }));
   const loss = async (k: "day" | "nfl_week" | "season") => {
-    const p = await getPnl(db, type, k, null, asOf, "exit", now);
-    const { states, archived } = await statesUntil(db, type, k, p.period.start, p.lotMethod);
+    const p = await getPnl(db, type, k, null, asOf, "exit", now, reads);
+    const { states, archived } = await statesUntil(db, type, k, p.period.start, p.lotMethod, reads);
     const accounts = p.states.ends.map((end) => {
       const before = states.get(end.accountId) ?? [];
       const start = before.at(-1)?.account;
@@ -72,10 +75,11 @@ export async function riskStatusAt(
         type,
         p.period,
         total((a) => a.startCapital) + num(sum(accounts.map((a) => a.capital))),
+        reads,
       ),
     };
   };
-  const dd = await drawdownsAt(db, type, asOf, now);
+  const dd = await drawdownsAt(db, type, asOf, now, reads);
   const status = riskStatus({
     accounts: e.accounts,
     equity: e.capital.equity,

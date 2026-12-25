@@ -12,13 +12,12 @@ import type { DB } from "../../db/client.ts";
 import { getSpec } from "../contract-spec/store.ts";
 import { bookAt, contractBought } from "../ev/ev-read-parts.ts";
 import { bucketOf } from "../uncertainty/price.ts";
-import { priceRiskAt, topSeriesAt } from "../uncertainty/read.ts";
+import { makerFillAt, priceRiskAt } from "../uncertainty/read.ts";
 import { makeBook, topOfBook } from "../venue-data/book.ts";
 import type { BookLevel } from "../venue-data/model.ts";
 import { level } from "../venue-data/units.ts";
 import { estimateCosts } from "./estimate.ts";
 import type { OrderType } from "./fees.ts";
-import { makerFillProbability } from "./fill-prob.ts";
 import { versionsOf } from "./store.ts";
 import type { CostPath, CostResult } from "./types.ts";
 
@@ -57,8 +56,7 @@ export async function costEstimatorAt(
   const book = makeBook(levels(market.book.bids), levels(market.book.asks));
   const bucket = bucketOf(topOfBook(book).spread);
   const fee = spec.spec.trading.feeScheduleRef;
-  const makerFill =
-    orderType === "maker" ? makerFillProbability(await topSeriesAt(db, c.venue, asOf)) : null;
+  const makerFill = orderType === "maker" ? await makerFillAt(db, c.venue, asOf) : null;
   return (size) =>
     estimateCosts({
       venue: c.venue,

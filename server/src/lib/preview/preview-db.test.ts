@@ -10,7 +10,9 @@ import { OWNER_SPEC_CONFIRMATIONS } from "../contract-spec/confirmations.ts";
 import { input } from "../contract-spec/extract-fake.ts";
 import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
 import { saveSpecVersion } from "../contract-spec/store.ts";
+import { portfolioStateAt } from "../ledger/state-read.ts";
 import { vaultFrom } from "../ledger/vault.ts";
+import { venueReliability } from "../liquidity/reliability-read.ts";
 import { createPaperAccount } from "../paper-trading/accounts.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
 import { WIPE } from "../paper-trading/paper-db-fake.ts";
@@ -18,11 +20,16 @@ import { placeOrder } from "../paper-trading/place.ts";
 import { confirmedPreview } from "../paper-trading/preview-fixture.ts";
 import type { OrderRequest } from "../paper-trading/types.ts";
 import { micro } from "../pnl/dec.ts";
+import { riskStatusAt } from "../risk/status-read.ts";
+import { venueAccuracy } from "../scenarios/read.ts";
+import { forgetTopSeries, makerFillAt, priceRiskAt } from "../uncertainty/read.ts";
 import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
 import { confirmPaperOrder, type Confirmation } from "./confirm.ts";
 import { abandonPreview, createPreview, refreshPreview } from "./create.ts";
+import { measureVenueOf } from "./measure-venue.ts";
 import { at } from "./pick.ts";
+import { preTradeFor } from "./sources-more.ts";
 import { decisionsOf, getPreview } from "./store.ts";
 import type { Preview } from "./types.ts";
 
@@ -154,6 +161,90 @@ void describe(
       await assert.rejects(
         db.execute(sql`UPDATE trade_previews SET call = 'Actionable' WHERE id = ${p.id}`),
       );
+    });
+
+    void it("the risk status reads the ledger once, however many days it covers", async () => {
+      const seen: string[] = [];
+      const logged: DB = drizzle({
+        client: pool,
+        schema,
+        logger: { logQuery: (q) => void seen.push(q) },
+      });
+      const ledger = () => seen.filter((q) => q.includes('from "ledger_events"')).length;
+      const DAY = 86_400_000;
+      const first = await riskStatusAt(logged, "paper", NOW, NOW);
+      const once = ledger();
+      seen.length = 0;
+      const later = await riskStatusAt(logged, "paper", NOW + 20 * DAY, NOW + 20 * DAY);
+      assert.equal(ledger(), once, "the reads of the ledger grew with the days");
+      assert.ok(later.drawdownHistory.days.length >= first.drawdownHistory.days.length + 20);
+    });
+
+    void it("a preview reads the risk status once, for its own checks and its pre-trade checks", async () => {
+      const seen: string[] = [];
+      const logged: DB = drizzle({
+        client: pool,
+        schema,
+        logger: { logQuery: (q) => void seen.push(q) },
+      });
+      const ledger = () => seen.filter((q) => q.includes('from "ledger_events"')).length;
+      await riskStatusAt(logged, "paper", NOW, NOW);
+      const one = ledger();
+      seen.length = 0;
+      await portfolioStateAt(logged, "paper", NOW);
+      const state = ledger();
+      seen.length = 0;
+      const p = await createPreview(
+        logged,
+        {
+          contractId: id,
+          side: "yes",
+          accountId: "paper-a",
+          kind: "limit",
+          limitPrice: null,
+          size: 10,
+        },
+        NOW,
+      );
+      assert.deepEqual(p.blocked, []);
+      // the portfolio twice (the preview's and the exposure check's), the account's state, the risk once
+      assert.ok(ledger() < 2 * one + 2 * state, `${String(ledger())} reads of the ledger`);
+    });
+
+    void it("a risk status that cannot be read still refuses the order", async () => {
+      const input = { contractId: id, side: "yes", accountId: "paper-a", kind: "limit" } as const;
+      const at = { ...input, limitPrice: 0.42, size: 10 };
+      const failed = await preTradeFor(db, at, 10, 0.42, "polymarket", NOW, null);
+      assert.ok(
+        failed.reasons.some((r) => /risk/i.test(r)),
+        failed.reasons.join("; "),
+      );
+      const read = await riskStatusAt(db, "paper", NOW, NOW);
+      assert.deepEqual((await preTradeFor(db, at, 10, 0.42, "polymarket", NOW, read)).reasons, []);
+    });
+
+    void it("the venue's week is measured before a preview's moment, and serves the preview and its confirmation", async () => {
+      const seen: string[] = [];
+      const logged: DB = drizzle({
+        client: pool,
+        schema,
+        logger: { logQuery: (q) => void seen.push(q) },
+      });
+      forgetTopSeries();
+      const now = Date.now();
+      await measureVenueOf(logged, id, now);
+      assert.ok(seen.some((q) => q.includes('"venue_top_of_book"')));
+      seen.length = 0;
+      for (const at of [now + 30_000, now + 90_000]) {
+        await priceRiskAt(logged, "polymarket", at);
+        await makerFillAt(logged, "polymarket", at); // a limit below the market
+        await venueReliability(logged, "polymarket", at);
+        await venueAccuracy(logged, "polymarket", at);
+      }
+      assert.deepEqual(seen, []);
+      await measureVenueOf(logged, "no-such-contract", now); // left for the preview to refuse
+      assert.equal(seen.length, 1);
+      forgetTopSeries();
     });
 
     void it("confirmation must restate the order, and a Pass needs its acknowledgement; then the paper order carries the preview", async () => {

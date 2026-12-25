@@ -8,30 +8,35 @@
  * reset reads as it was. Read-only.
  */
 
-import { and, isNotNull, lte } from "drizzle-orm";
+import { isNotNull } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { simAccounts } from "../../db/schema/paper-trading.ts";
 import type { AccountType } from "./types.ts";
 
+/** An account a reset replaced, and when. */
+export interface Replaced {
+  id: string;
+  at: number;
+}
+
 /**
  * @param db the Drizzle client
  * @param type paper or live; a live account is never archived
- * @param asOf unix ms
- * @returns the ids of the archived accounts
+ * @returns every account a reset has replaced, at any time
  */
-export async function archivedAt(
-  db: DB,
-  type: AccountType,
-  asOf: number,
-): Promise<ReadonlySet<string>> {
-  if (type !== "paper") return new Set();
+export async function replacedAccounts(db: DB, type: AccountType): Promise<Replaced[]> {
+  if (type !== "paper") return [];
   const a = simAccounts;
   const rows = await db
-    .select({ id: a.replaces })
+    .select({ id: a.replaces, at: a.createdAt })
     .from(a)
-    .where(and(isNotNull(a.replaces), lte(a.createdAt, new Date(asOf))));
-  return new Set(rows.flatMap((r) => r.id ?? []));
+    .where(isNotNull(a.replaces));
+  return rows.flatMap((r) => (r.id === null ? [] : [{ id: r.id, at: r.at.getTime() }]));
 }
+
+/** The ids of the accounts archived at a time (unix ms). */
+export const archivedAt = (replaced: readonly Replaced[], asOf: number): ReadonlySet<string> =>
+  new Set(replaced.filter((r) => r.at <= asOf).map((r) => r.id));
 
 /**
  * Which account each replacement took over from, at any time.
