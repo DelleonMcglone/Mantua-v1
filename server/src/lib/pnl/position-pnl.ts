@@ -32,7 +32,11 @@ export interface PositionInput {
   pendingSettlement: boolean;
   /** What one contract is expected to pay, from the official result and the spec; null when unknown. */
   expectedPayout: number | null;
-  /** When its mark has no exit value: the last one it had, and the most it can be worth (`lastExitAt`). */
+  /** What the venue paid for one contract, when that was stored by as_of, booked or not. */
+  storedPayout?: number | undefined;
+  /** What the final score stored by as_of pays for one contract, when nobody buys it now. */
+  knownPayout?: number | undefined;
+  /** When its mark has no exit value or is the settlement payout: the last one it had, and the most it can be worth (`lastExitAt`). */
   lastExit?: LastExit | undefined;
   /** The decision-time mid of each linked Task 020 call, by call id. */
   decisionMid: ReadonlyMap<number, number>;
@@ -73,11 +77,24 @@ export function positionPnl(i: PositionInput) {
   /** Held and carried at cost: waiting to be paid, or with no exit value. */
   const atCost = held && (pending || exit === null);
   const marked = (i.mark?.current ?? i.mark?.lastGood)?.exitValue ?? null;
-  const last = marked ?? i.lastExit?.value ?? null;
-  const most = marked === null ? (i.lastExit?.atMost ?? null) : null;
-  const worth = [last === null ? cost + fees : micro(last), most === null ? null : micro(most), due]
-    .filter((x) => x !== null)
-    .reduce((a, x) => (x < a ? x : a));
+  /** What the market last showed, from a mark's value where it has one. */
+  const lastPriced = (value: number | null): Micro => {
+    const last = value ?? i.lastExit?.value ?? null;
+    const most = value === null ? (i.lastExit?.atMost ?? null) : null;
+    const v = last === null ? cost + fees : micro(last);
+    return most !== null && micro(most) < v ? micro(most) : v;
+  };
+  const shown = lastPriced(marked);
+  const worth = due !== null && due < shown ? due : shown;
+  const priced = lastPriced(i.mark?.basis === "settlement payout" ? null : marked);
+  /** The unrealized P&L that equity reflects: zero when the holding is carried at cost. */
+  const carried =
+    !held || pending || exit === null ? NONE : parts(exit + exitFee, cost, fees + exitFee, exec);
+  /** What the venue's stored payout pays for the holding, from the moment it was stored. */
+  const paid = held && i.storedPayout !== undefined ? mul(micro(i.storedPayout), quantity) : null;
+  /** Somebody buys it now: a fresh price in an open market. */
+  const sellable = held && !pending && live?.current?.exitValue != null;
+  const known = held && i.knownPayout !== undefined ? mul(micro(i.knownPayout), quantity) : null;
   return {
     method: i.method,
     asOf: i.asOf,
@@ -115,11 +132,20 @@ export function positionPnl(i: PositionInput) {
      * pay when that is less.
      */
     uncounted: atCost ? worth - cost - fees : ZERO,
+    /**
+     * The holding's worth above its basis, for the loss limits (Task 026,
+     * `risk/recognized.ts`): what the stored payout pays; the exit value somebody
+     * offers now; and the most it is worth, from what the market last showed and
+     * the payout of a result stored by as_of. Null where there is none.
+     */
+    recognize: {
+      paid: paid === null ? null : paid - cost - fees,
+      price: sellable ? carried.total : null,
+      most: (known !== null && known < priced ? known : priced) - cost - fees,
+    },
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */
     equityValue: !held ? ZERO : exit !== null && !pending ? exit : cost + fees,
-    /** The unrealized P&L that equity reflects: zero when the holding is carried at cost. */
-    carried:
-      !held || pending || exit === null ? NONE : parts(exit + exitFee, cost, fees + exitFee, exec),
+    carried,
   };
 }
 export type PositionPnl = ReturnType<typeof positionPnl>;

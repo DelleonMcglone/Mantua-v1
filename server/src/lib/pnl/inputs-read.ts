@@ -7,8 +7,9 @@
  * Read-only.
  */
 
-import { inArray } from "drizzle-orm";
+import { and, inArray, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
+import { contractSettlements } from "../../db/schema/contract-spec.ts";
 import { tradeCalls } from "../../db/schema/trade-calls.ts";
 import { predictedPayout } from "../contract-spec/settlement-predict.ts";
 import { gameResult } from "../contract-spec/settlement-store.ts";
@@ -21,6 +22,7 @@ import type { AccountType } from "../ledger/types.ts";
 import type { Facts } from "../trade-quality/types.ts";
 import type { AccountInput } from "./account-pnl.ts";
 import type { LotMethod } from "./lots.ts";
+import { resultAt } from "./result-read.ts";
 
 /** The lot method in force when P&L is produced: it applies to all history. */
 export { lotMethodAt } from "../ledger/settings.ts";
@@ -45,6 +47,17 @@ export async function callsOf(db: DB, ids: readonly number[]) {
   return out;
 }
 
+/** What the venue paid per contract, for the payouts stored by as_of. */
+async function storedPayoutsAt(db: DB, ids: readonly string[], asOf: number) {
+  if (ids.length === 0) return new Map<string, number>();
+  const s = contractSettlements;
+  const rows = await db
+    .select({ id: s.contractId, payout: s.actualPayout })
+    .from(s)
+    .where(and(inArray(s.contractId, [...ids]), lte(s.observedAt, new Date(asOf))));
+  return new Map(rows.map((r) => [r.id, Number(r.payout)]));
+}
+
 /**
  * @param db the Drizzle client
  * @param type paper or live
@@ -60,6 +73,7 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
   const decisionMid = new Map(
     [...calls].flatMap(([id, c]) => (c.mid === null ? [] : [[id, c.mid] as [number, number]])),
   );
+  const storedPayouts = await storedPayoutsAt(db, l.ids, asOf);
   const inputs: AccountInput[] = [];
   for (const account of l.accounts) {
     const events = l.events.get(account.id) ?? [];
@@ -75,10 +89,12 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
     }
     // one waiting to be paid is carried at cost: its mark is for the drawdown alone
     const marks = await marksAt(db, open, asOf);
+    const knownPayouts = new Map<string, number>();
     const lastExits = new Map<string, LastExit>();
     for (const p of open) {
       const m = marks.get(markKey(p.accountId, p.contractId));
-      if (((m?.current ?? m?.lastGood)?.exitValue ?? null) === null)
+      const value = (m?.current ?? m?.lastGood)?.exitValue ?? null;
+      if (value === null || m?.basis === "settlement payout")
         lastExits.set(
           p.contractId,
           await lastExitAt(
@@ -88,6 +104,13 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
             asOf,
           ),
         );
+      if (m?.current?.exitValue == null || p.status === "pending settlement") {
+        const spec = await getSpec(db, p.contractId, asOf);
+        const game = info.get(p.contractId)?.gameId;
+        const result = spec && game ? await resultAt(db, game, asOf) : null;
+        const pays = spec && result ? predictedPayout(spec.spec, result).payout : null;
+        if (typeof pays === "number") knownPayouts.set(p.contractId, pays);
+      }
     }
     inputs.push({
       account,
@@ -96,6 +119,8 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
       method,
       marks,
       lastExits,
+      storedPayouts,
+      knownPayouts,
       pending: new Set(waiting.map((p) => p.contractId)),
       expectedPayout,
       decisionMid,
