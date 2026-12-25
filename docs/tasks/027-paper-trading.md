@@ -189,6 +189,9 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   1,000, won 380 there and was reset to 50,000 has a drawdown of 29.2%, not
   3.4%. On a larger account a gain counts as its share of that account, as
   after any deposit. With no change of size nothing differs from before.
+- **A 30% drawdown can be final.** From there new paper buys are refused. Once
+  no position is held and no buy is still working, no trading can win the loss
+  back. No rule in the policy ends that today.
 - **Nor does it make a loss.** A position held through a reset moves the
   drawdown as it would have with no reset, whatever the new size, and price
   swings that cancel out leave nothing behind.
