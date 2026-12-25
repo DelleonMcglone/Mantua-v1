@@ -21,7 +21,7 @@ Scope: the paper accounts of Task 027. Live accounts are not covered.
 - **It would often not be quick.** If the loss is also more than 15% of the money
   the season started with, the season limit is breached, and a restart can be
   requested only after 1 March. After a profitable start to the season it may not
-  be, and then the wait is the 24 hours alone.
+  be. Then, once the weekly limit is clear, the wait is the 24 hours alone.
 - **It can wait.** Until it is built, the stop is simply final (option A), which
   is safe. The last audit relayed to this work found no live paper order in
   production, so nothing is known to be waiting on it.
@@ -186,8 +186,8 @@ The signed text names:
 - the last ledger event, and a fingerprint (hash) of every event up to it;
 - the drawdown in percent and dollars, its peak, and the days that rest on an old
   price, as they read at signing;
-- the most capital that may count in step 1, at least 500 dollars. With less, the
-  2% position limit would not allow the 10 dollar positions step 2 asks for;
+- the most capital that may count in step 1, at least 1,000 dollars. Under
+  500, the 2% position limit would not allow the 10 dollar positions step 2 asks for;
 - the policy version, the restart moment, the last valid moment and a one-time
   number.
 
@@ -284,7 +284,7 @@ Wherever the drawdown is shown:
 | The founder, or an operator with the ops key, cancels                                   | The stop applies again at once. Stopping needs no signature and no delay.                |
 | A replay                                                                                | Ignores restarts and uses the full drawdown.                                             |
 | No restart was ever recorded                                                            | The ordinary policy applies, as today, with or without the policy section.               |
-| A row with no valid signature                                                           | Ignored, with an alert. The restart it claims does not exist.                            |
+| A row that claims a restart or a step 2 without a valid signature                       | Ignored, with an alert. The restart it claims does not exist.                            |
 | A restart was validly used, but its key, policy section or fingerprint no longer checks | Stopped.                                                                                 |
 | The table cannot be read                                                                | Stopped, because an ended restart could be hidden.                                       |
 
@@ -335,7 +335,8 @@ version 3's `limits` unchanged, and this section beside them:
   "stepOneStopPct": 0.1,
   "stepTwoAfterDays": 28,
   "stepTwoMinSettled": 20,
-  "stepTwoMinStakeUsd": 10
+  "stepTwoMinStakeUsd": 10,
+  "minCapitalUsd": 1000
 }
 ```
 
@@ -410,7 +411,8 @@ closed first, because the restart relies on those limits.
 3. **Total loss:** may a restart follow a 100% loss, or is that final?
    Recommended: allowed, on the same terms.
 4. **The values:** 24 hours, 180 days between restarts, two in all, a 10% stop in
-   step 1, then 28 days and 20 settled positions of 10 dollars. They are
+   step 1, at least 1,000 dollars named, then 28 days and 20 settled positions of
+   10 dollars. They are
    judgements, not measurements. With both restarts used and each one falling to
    its 30% stop, about 34% of the peak would be left, or less if a held position
    falls past the stop. The loss limits slow this but do not cap it.
