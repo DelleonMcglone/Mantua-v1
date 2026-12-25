@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
 import { recordScheduleShadow } from "../lib/forecast/schedule-elo/shadow.ts";
+import { pruneGuestQuestions } from "../lib/guest-access/meter.ts";
 import { logger } from "../lib/logger.ts";
 import { eventStatuses } from "../lib/push/live-alerts-db.ts";
 import { runGameEventAlerts } from "../lib/push/live-alerts-run.ts";
@@ -93,6 +94,10 @@ cronScheduleSyncRouter.get(
     if (shadow && Object.keys(shadow.errors).length > 0) {
       logger.warn({ errors: shadow.errors }, "schedule-sync: shadow models failed for leagues");
     }
+    // The guest question counts are kept only as long as they are looked at.
+    await pruneGuestQuestions(db).catch((err: unknown) => {
+      logger.error({ err }, "schedule-sync: guest question counts were not pruned");
+    });
     // A partial run still stored the leagues that answered; only a pass
     // where every league failed is an error for the scheduler to see.
     const total = run.results.length + failed;

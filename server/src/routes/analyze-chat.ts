@@ -4,7 +4,7 @@ import { env } from "../env.ts";
 import { type AgentChatEvent } from "../lib/agent-chat.ts";
 import { analystFailure } from "../lib/analyst-failure.ts";
 import {
-  GUEST_HISTORY_TURNS,
+  guestHistory,
   GUEST_QUESTION_LIMIT,
   outcomeOf,
   REFUSALS,
@@ -116,12 +116,16 @@ export function createAnalyzeChatRouter(overrides: Partial<AnalyzeChatDeps> = {}
         return { refused: "unavailable" as const };
       });
       if ("refused" in held) {
+        if (held.refused === "global_limit" || held.refused === "network_limit")
+          logger.warn({ reason: held.refused }, "guest questions: ceiling reached");
         const { status, code, error } = REFUSALS[held.refused];
         res.status(status).json({ error, code });
         return;
       }
       heldId = held.id;
-      if (guest.token) setGuestCookie(res, guest.token);
+      // Extended for a known browser. One that came without a cookie was
+      // counted against its network, and gets one for its next question.
+      setGuestCookie(res, guest.token ?? newGuest(req).token);
     }
 
     res.writeHead(200, {
@@ -136,23 +140,21 @@ export function createAnalyzeChatRouter(overrides: Partial<AnalyzeChatDeps> = {}
       if (!res.closed) res.write(`data: ${JSON.stringify(event)}\n\n`);
     };
 
-    const turn = { failed: false, textSent: false, finished: false };
+    const turn = { failed: false, answerSent: false };
     let done: AgentChatEvent | null = null;
     try {
       const history: ResearchHistoryTurn[] = parsed.data.history ?? [];
       for await (const event of deps.run({
         message: parsed.data.message,
-        history: guest ? history.slice(-GUEST_HISTORY_TURNS) : history,
+        history: guest ? guestHistory(history) : history,
       })) {
         if (res.closed) break;
         if (event.type === "text") {
-          if (event.delta === UNFINISHED_LOOKUP) turn.failed = true;
-          turn.textSent = true;
+          if (event.delta !== UNFINISHED_LOOKUP) turn.answerSent = true;
         } else if (event.type === "error") turn.failed = true;
         else if (event.type === "done") {
           // Held back until the question is settled, so the count that goes
           // with the answer is the stored one.
-          turn.finished = true;
           done = event;
           continue;
         }

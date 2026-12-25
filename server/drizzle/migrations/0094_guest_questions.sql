@@ -2,8 +2,8 @@
 -- the home chat, so the three-question allowance is counted here and not in
 -- the browser. No question or answer text, account, or IP address is stored:
 -- `guest_key` is a hash of a random cookie and `network_key` a keyed hash of
--- the network address. Rows are deleted after 31 days by
--- `lib/guest-access/meter.ts`. Idempotent per the 0009 convention.
+-- the network address. Rows are deleted after 30 days
+-- by the daily schedule job (`pruneGuestQuestions`). Idempotent per the 0009 convention.
 CREATE TABLE IF NOT EXISTS "guest_questions" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "guest_key" varchar(68) NOT NULL,

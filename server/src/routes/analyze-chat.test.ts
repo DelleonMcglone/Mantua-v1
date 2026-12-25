@@ -116,7 +116,22 @@ void describe("home chat for a signed-out visitor", () => {
     assert.equal(s.holds.length + off.holds.length, 0);
   });
 
-  void it("gives the question back after a fault, an error event or an unfinished lookup", async () => {
+  void it("settles a turn with no answer as spend, and still leaves the visitor three", async () => {
+    for (const last of [[text(UNFINISHED_LOOKUP)], []]) {
+      const s = await serve({
+        run: async function* () {
+          await Promise.resolve();
+          yield* last;
+          yield DONE;
+        },
+      });
+      const events = await frames(await s.post());
+      assert.deepEqual(s.settled, ["abandoned"]);
+      assert.ok(events.some((e) => e.type === "guest_allowance" && e.remaining === 3));
+    }
+  });
+
+  void it("gives the question back after a fault or an error event", async () => {
     const runs: Deps["run"][] = [
       // eslint-disable-next-line require-yield -- fails before it can
       async function* () {
@@ -131,11 +146,6 @@ void describe("home chat for a signed-out visitor", () => {
       async function* () {
         await Promise.resolve();
         yield { type: "error", message: "no" };
-      },
-      async function* () {
-        await Promise.resolve();
-        yield text(UNFINISHED_LOOKUP);
-        yield DONE;
       },
     ];
     for (const run of runs) {
@@ -235,7 +245,9 @@ void describe("the guest cookie", () => {
 
   void it("counts requests without a usable cookie against their network", async () => {
     const s = await serve();
-    await frames(await s.post());
+    const res = await s.post();
+    assert.match(res.headers.get("set-cookie") ?? "", /^mantua_guest=[\w-]{43};/);
+    await frames(res);
     await frames(await s.post(undefined, { headers: { cookie: "mantua_guest=forged" } }));
     assert.match(s.holds[0]?.guestKey ?? "", /^net:[0-9a-f]{64}$/);
     assert.equal(s.holds[1]?.guestKey, s.holds[0]?.guestKey);

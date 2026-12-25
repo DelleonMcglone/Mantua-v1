@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   GLOBAL_DAILY_LIMIT,
+  guestHistory,
+  NETWORK_DAILY_ATTEMPTS,
   NETWORK_DAILY_LIMIT,
   outcomeOf,
   refusalFor,
   REFUSALS,
 } from "./allowance.ts";
 
-const none = { answered: 0, held: 0, network: 0, global: 0 };
+const none = { answered: 0, held: 0, network: 0, attempts: 0, global: 0 };
 
 void describe("the guest question allowance", () => {
   void it("allows three questions and refuses the fourth", () => {
@@ -24,6 +26,7 @@ void describe("the guest question allowance", () => {
 
   void it("stops at the network and overall ceilings", () => {
     assert.equal(refusalFor({ ...none, network: NETWORK_DAILY_LIMIT }), "network_limit");
+    assert.equal(refusalFor({ ...none, attempts: NETWORK_DAILY_ATTEMPTS }), "network_limit");
     assert.equal(refusalFor({ ...none, global: GLOBAL_DAILY_LIMIT }), "global_limit");
   });
 
@@ -32,13 +35,22 @@ void describe("the guest question allowance", () => {
   });
 
   void it("uses up a question only when it was answered", () => {
-    const t = (failed: boolean, textSent: boolean, finished: boolean) =>
-      outcomeOf({ failed, textSent, finished });
-    assert.equal(t(false, true, true), "answered");
-    assert.equal(t(false, true, false), "answered", "left partway through the answer");
-    assert.equal(t(false, false, false), "abandoned", "left before any of it");
-    assert.equal(t(true, true, false), "failed", "a fault partway through");
-    assert.equal(t(true, true, true), "failed", "the lookup never finished");
-    assert.equal(t(false, false, true), "failed", "an empty reply");
+    const t = (failed: boolean, answerSent: boolean) => outcomeOf({ failed, answerSent });
+    assert.equal(t(false, true), "answered");
+    assert.equal(t(false, false), "abandoned", "left early, or the turn ended with no answer");
+    assert.equal(t(true, true), "failed", "a fault partway through");
+    assert.equal(t(true, false), "failed");
+  });
+
+  void it("trims a visitor's history to six turns that open with their own", () => {
+    const h = (roles: string) =>
+      Array.from(roles, (r, i) => ({ role: r === "u" ? "user" : "assistant", i }));
+    const kept = (roles: string) =>
+      guestHistory(h(roles))
+        .map((t) => t.role[0])
+        .join("");
+    assert.equal(kept("uauauaua"), "uauaua");
+    assert.equal(kept("uauuauu"), "uuauu");
+    assert.equal(kept("aaa"), "");
   });
 });

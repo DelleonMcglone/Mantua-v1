@@ -10,6 +10,9 @@ export const GUEST_QUESTION_LIMIT = 3;
 export const GUEST_WINDOW_DAYS = 30;
 /** Questions per network in 24 hours. */
 export const NETWORK_DAILY_LIMIT = 12;
+/** Questions per network in 24 hours counting failed ones too: far above
+ *  what an outage makes a person retry, and an end to a loop of failures. */
+export const NETWORK_DAILY_ATTEMPTS = 40;
 /** Questions from all signed-out visitors in 24 hours. */
 export const GLOBAL_DAILY_LIMIT = 300;
 /** Longer than the longest answer (the function's 300 s limit): a hold older
@@ -29,7 +32,9 @@ export interface GuestCounts {
   held: number;
   /** This network's questions in 24 hours: answered, held and abandoned. */
   network: number;
-  /** The same for every signed-out visitor. */
+  /** The same with the failed ones. */
+  attempts: number;
+  /** `network`, for every signed-out visitor. */
   global: number;
 }
 
@@ -39,7 +44,8 @@ export type GuestRefusal = "used_up" | "busy" | "network_limit" | "global_limit"
 export function refusalFor(c: GuestCounts): GuestRefusal | null {
   if (c.answered >= GUEST_QUESTION_LIMIT) return "used_up";
   if (c.answered + c.held >= GUEST_QUESTION_LIMIT) return "busy";
-  if (c.network >= NETWORK_DAILY_LIMIT) return "network_limit";
+  if (c.network >= NETWORK_DAILY_LIMIT || c.attempts >= NETWORK_DAILY_ATTEMPTS)
+    return "network_limit";
   if (c.global >= GLOBAL_DAILY_LIMIT) return "global_limit";
   return null;
 }
@@ -69,20 +75,28 @@ export const REFUSALS: Record<GuestRefusal, { status: number; code: string; erro
   },
 };
 
-/** How a question ended. Only "answered" uses up one of the three. */
+/**
+ * How a question ended. Only "answered" uses up one of the three.
+ * "abandoned" is free to the browser and counted by the ceilings, because
+ * the model was paid for; "failed" is a fault on our side.
+ */
 export type GuestOutcome = "answered" | "abandoned" | "failed";
 
 /**
  * An answer the visitor walked away from still counts once any of it was
  * sent, or leaving early would make every question free. A fault on our
- * side never counts, even after some text.
+ * side never counts, even after some text. A turn that ran to its end with
+ * no answer is the visitor's to retry, but not a way around the ceilings: a
+ * question can be worded to cause one, and it is the dearest kind.
  */
-export function outcomeOf(turn: {
-  failed: boolean;
-  textSent: boolean;
-  finished: boolean;
-}): GuestOutcome {
+export function outcomeOf(turn: { failed: boolean; answerSent: boolean }): GuestOutcome {
   if (turn.failed) return "failed";
-  if (turn.finished) return turn.textSent ? "answered" : "failed";
-  return turn.textSent ? "answered" : "abandoned";
+  return turn.answerSent ? "answered" : "abandoned";
+}
+
+/** The prior turns a signed-out question may carry; they must open with the visitor's. */
+export function guestHistory<T extends { role: string }>(history: readonly T[]): T[] {
+  const recent = history.slice(-GUEST_HISTORY_TURNS);
+  const first = recent.findIndex((t) => t.role === "user");
+  return first < 0 ? [] : recent.slice(first);
 }

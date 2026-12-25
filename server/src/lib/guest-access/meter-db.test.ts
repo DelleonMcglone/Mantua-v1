@@ -10,8 +10,13 @@ import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
 import { testWipe } from "../test-wipe.ts";
-import { GLOBAL_DAILY_LIMIT, NETWORK_DAILY_LIMIT, type GuestOutcome } from "./allowance.ts";
-import { holdQuestion, remainingQuestions, settleQuestion } from "./meter.ts";
+import {
+  GLOBAL_DAILY_LIMIT,
+  NETWORK_DAILY_ATTEMPTS,
+  NETWORK_DAILY_LIMIT,
+  type GuestOutcome,
+} from "./allowance.ts";
+import { holdQuestion, pruneGuestQuestions, remainingQuestions, settleQuestion } from "./meter.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 
@@ -69,6 +74,31 @@ void describe(
       assert.deepEqual(await holdQuestion(me, db), { refused: "network_limit" });
     });
 
+    void it("ends a loop of failed questions", async () => {
+      for (let i = 0; i < NETWORK_DAILY_ATTEMPTS; i++) await ask(who(i, "office"), "failed");
+      assert.deepEqual(await holdQuestion(who(99, "office"), db), { refused: "network_limit" });
+    });
+
+    void it("gives up on a stalled lock and leaves nothing holding it", async () => {
+      const stalled = await pool.connect();
+      const holders = async () =>
+        (
+          await pool.query(
+            "select 1 from pg_locks where locktype = 'advisory' and objid = 940094 and classid = 0",
+          )
+        ).rowCount;
+      try {
+        await stalled.query("begin");
+        await stalled.query("select pg_advisory_xact_lock(940094)");
+        await assert.rejects(holdQuestion(who(1), db));
+        await stalled.query("rollback");
+        assert.equal(await holders(), 0);
+        assert.ok("id" in (await holdQuestion(who(1), db)));
+      } finally {
+        stalled.release();
+      }
+    });
+
     void it("holds one network to its ceiling when browsers clear their cookie", async () => {
       const results = await Promise.all(
         Array.from({ length: 20 }, (_, n) => holdQuestion(who(n, "office"), db)),
@@ -98,16 +128,19 @@ void describe(
       assert.equal(await remainingQuestions(me, db), 2);
     });
 
-    void it("renews after thirty days and deletes what is older than thirty-one", async () => {
+    void it("renews after thirty days, when the daily job deletes the count", async () => {
       const me = who(1);
       for (let i = 0; i < 3; i++) await ask(me, "answered");
-      await pool.query(
-        "update guest_questions set asked_at = now() - interval '29 days', settled_at = now()",
-      );
+      const age = (days: number) =>
+        pool.query("update guest_questions set asked_at = now() - make_interval(days => $1)", [
+          days,
+        ]);
+      await age(29);
+      assert.equal(await pruneGuestQuestions(db), 0);
       assert.deepEqual(await holdQuestion(me, db), { refused: "used_up" });
-      await pool.query("update guest_questions set asked_at = now() - interval '32 days'");
-      assert.ok("id" in (await holdQuestion(me, db)));
-      assert.equal((await db.select().from(schema.guestQuestions)).length, 1);
+      await age(31);
+      assert.equal(await remainingQuestions(me, db), 3);
+      assert.equal(await pruneGuestQuestions(db), 3);
     });
   },
 );
