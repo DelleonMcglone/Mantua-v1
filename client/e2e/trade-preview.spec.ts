@@ -217,6 +217,23 @@ test("an unavailable portfolio change gives the reason and no figure", async ({ 
   expect(await region.innerText()).not.toMatch(/\$\d/);
 });
 
+const TOKEN = "33193416609807348914020890528476357999280954853989523034311916330963230393562";
+for (const [name, c] of [
+  ["reason", { status: "unavailable", asOf: 1, optimizer: null, reason: `${TOKEN}:yes: closed` }],
+  ["optimizer line", { ...whole, optimizer: `Portfolio optimizer: ${TOKEN}` }],
+  ["note", { ...whole, notes: [TOKEN] }],
+  ["trade-off", { ...whole, tradeoffs: [{ topic: "x", direction: "worse", text: TOKEN }] }],
+  ["response", { ...whole, responses: [TOKEN] }],
+] as const)
+  test(`at 320 pixels a 77-digit id in the ${name} does not widen the page`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await open(page, { ...PREVIEW, portfolioChange: { status: "pending" } }, c);
+    await expect(page.getByText(TOKEN).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+  });
+
 const routingPanel = (page: Page) => page.getByRole("region", { name: "Simulated routing" });
 const confirmIt = async (page: Page) => {
   await page.getByRole("checkbox").check();

@@ -20,10 +20,12 @@
  *
  * It never throws and never answers later than its limit: whatever goes
  * wrong is "unavailable" with the reason. Its reads share one connection
- * and stop when it is given up (`one-slot.ts`). Read-only.
+ * and stop when it is given up (`one-slot.ts`); the stored preview itself
+ * is read there too, so the limit covers every read. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
+import { contractInfo } from "../ledger/read.ts";
 import { accountsOf } from "../ledger/store.ts";
 import {
   paperChangeReport,
@@ -58,6 +60,27 @@ const no = (reason: string): PortfolioChange => ({
   optimizer: null,
 });
 
+/** A venue's token id, with the side it is written with: 77 digits that tell a person nothing. */
+const TOKEN = /(\d{20,})(?::(yes|no)\b)?/g;
+
+/** The same answer with each token id in its text replaced by the contract's team and game. */
+async function named(db: DB, c: PortfolioChange): Promise<PortfolioChange> {
+  const text = JSON.stringify(c);
+  const ids = [...new Set([...text.matchAll(TOKEN)].map((m) => m[1]))];
+  if (ids.length === 0) return c;
+  const info = await contractInfo(db, ids).catch(() => new Map<string, never>());
+  const name = (_all: string, id: string, side?: string): string => {
+    const x = info.get(id);
+    const no = side === "no" ? "no side of the " : "";
+    return x && x.teamKey !== "unknown"
+      ? `the ${no}${x.teamKey.replace(/^.*:/, "")} contract (${x.gameId})`
+      : `the ${no}contract ${id.slice(0, 8)}…`;
+  };
+  return JSON.parse(text, (_key, v: unknown) =>
+    typeof v === "string" ? v.replace(TOKEN, name) : v,
+  ) as PortfolioChange;
+}
+
 async function read(db: DB, p: Preview): Promise<PortfolioChange> {
   const { contractId, side, size, accountId } = p.input;
   if ((await decisionsOf(db, p.id)).length > 0) return no("this preview was already decided");
@@ -71,20 +94,20 @@ async function read(db: DB, p: Preview): Promise<PortfolioChange> {
     accountType: "paper",
     candidates: [{ contractId, side }],
   });
-  return { ...report, optimizer: optimizerLine(advice) };
+  return named(db, { ...report, optimizer: optimizerLine(advice) });
 }
 
 /**
  * @param db the Drizzle client
- * @param p the recorded preview
+ * @param find reads the recorded preview, on the database it is given
  * @param o the longest to take, and a signal that the caller has gone
+ * @returns the change, or null when there is no such preview
  */
 export async function portfolioChangeOf(
   db: DB,
-  p: Preview,
+  find: (one: DB) => Promise<Preview | null>,
   o: { limitMs?: number; signal?: AbortSignal } = {},
-): Promise<PortfolioChange> {
-  if (Date.now() > p.expiresAt) return no("this preview has expired: refresh it");
+): Promise<PortfolioChange | null> {
   const limitMs = o.limitMs ?? TIME_LIMIT_MS;
   const stop = new AbortController();
   const given = new Promise<PortfolioChange>((resolve) => {
@@ -100,9 +123,12 @@ export async function portfolioChangeOf(
   if (o.signal?.aborted) end();
   try {
     return await Promise.race([
-      inOneSlot(db, stop.signal, limitMs, (one) => read(one, p)).catch(() =>
-        stop.signal.aborted ? given : no("the stored data could not be read"),
-      ),
+      inOneSlot(db, stop.signal, limitMs, async (one) => {
+        const p = await find(one);
+        if (p === null) return null;
+        if (Date.now() > p.expiresAt) return no("this preview has expired: refresh it");
+        return read(one, p);
+      }).catch(() => (stop.signal.aborted ? given : no("the stored data could not be read"))),
       given,
     ]);
   } finally {

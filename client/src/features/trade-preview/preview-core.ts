@@ -243,9 +243,18 @@ export function exactUsd(v: number): string {
   return `${v < 0 ? "−" : ""}$${whole}.${cents.replace(/0{1,4}$/, "")}`;
 }
 
+/**
+ * @returns a comparison row's figure as it reads on screen. A drawdown is held against the policy's
+ * levels to the hundredth of a percent, so it is shown to that: 9.99% must not read as 10%.
+ */
+export const rowValue = (r: Pick<ChangeRow, "key" | "unit">, v: number | null): string =>
+  v !== null && r.key === "drawdown_bad_week"
+    ? `${(v * 100).toFixed(2)}%`
+    : shown({ value: v, unit: r.unit });
+
 /** @returns a comparison row in one sentence */
 export const rowLine = (r: ChangeRow): string =>
-  `${r.label}: ${shown({ value: r.proposed, unit: r.unit })} with this trade, ${shown({ value: r.current, unit: r.unit })} now, ${shown({ value: r.noAction, unit: r.unit })} with no action`;
+  `${r.label}: ${rowValue(r, r.proposed)} with this trade, ${rowValue(r, r.current)} now, ${rowValue(r, r.noAction)} with no action`;
 
 /** @returns when a figure was read, as a time */
 export const readAt = (ms: number): string => `${new Date(ms).toISOString().slice(11, 19)} UTC`;

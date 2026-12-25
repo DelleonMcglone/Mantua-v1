@@ -61,17 +61,23 @@ const preview = (expiresAt = Date.now() + 60_000): Preview => ({
   ...assemble(snapshot(), frame({ expiresAt })),
   changes: [],
 });
+/** The change of a preview the test hands over. */
+const changeOf = async (db: DB, p: Preview, o?: { limitMs?: number; signal?: AbortSignal }) => {
+  const c = await portfolioChangeOf(db, () => Promise.resolve(p), o);
+  assert.ok(c);
+  return c;
+};
 const ctx = { db: NO_DB, now: Date.now(), accountId: "paper-a" } satisfies ToolContext;
 
 void test("a failed read is unavailable with a fixed reason, never a throw or the error's own text", async () => {
-  const c = await portfolioChangeOf(NO_DB, preview());
+  const c = await changeOf(NO_DB, preview());
   assert.ok(c.status === "unavailable");
   assert.deepEqual([c.reason, c.optimizer], ["the stored data could not be read", null]);
 });
 
 void test("a read that does not answer is given up at the limit", async () => {
   const t0 = performance.now();
-  const c = await portfolioChangeOf(poolThat(2), preview(), { limitMs: 30 });
+  const c = await changeOf(poolThat(2), preview(), { limitMs: 30 });
   assert.ok(c.status === "unavailable" && c.reason === "the analysis took too long");
   assert.ok(performance.now() - t0 < 2000);
   // the statement in flight is not waited for, its connection is closed and nothing more is asked
@@ -81,26 +87,43 @@ void test("a read that does not answer is given up at the limit", async () => {
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(asked.length, n);
   // the next one has its turn
-  const next = await portfolioChangeOf(NO_DB, preview());
+  const next = await changeOf(NO_DB, preview());
   assert.ok(next.status === "unavailable" && /could not be read/.test(next.reason));
 });
 
-void test("a caller that has gone stops the analysis", async () => {
+void test("a caller that has gone stops the analysis at once, long before the limit", async () => {
   const gone = new AbortController();
-  const db = poolThat(2);
-  const c = portfolioChangeOf(db, preview(), { signal: gone.signal });
+  const n = asked.length;
+  const t0 = performance.now();
+  const c = changeOf(poolThat(2), preview(), { signal: gone.signal, limitMs: 3000 });
   setTimeout(() => {
     gone.abort();
   }, 20);
   assert.equal((await c).status, "unavailable");
+  assert.ok(performance.now() - t0 < 1500, String(performance.now() - t0));
   assert.equal(released.at(-1), true);
+  // gone before it began: no connection is taken
+  const before = [asked.length, released.length];
+  assert.equal(before[0], n + 3);
+  await changeOf(poolThat(9), preview(), { signal: gone.signal, limitMs: 3000 });
+  assert.deepEqual([asked.length, released.length], before);
 });
 
-void test("an expired preview has no change to show, and nothing is read", async () => {
-  reads = 0;
-  const old = await portfolioChangeOf(NO_DB, preview(Date.now() - 1));
+void test("the limit covers reading the preview itself, and a preview that does not exist is null", async () => {
+  const t0 = performance.now();
+  const c = await portfolioChangeOf(poolThat(9), () => new Promise<null>(() => undefined), {
+    limitMs: 30,
+  });
+  assert.ok(c?.status === "unavailable" && c.reason === "the analysis took too long");
+  assert.ok(performance.now() - t0 < 1500);
+  assert.equal(await portfolioChangeOf(poolThat(9), () => Promise.resolve(null)), null);
+});
+
+void test("an expired preview has no change to show, and nothing more is read", async () => {
+  const n = asked.length;
+  const old = await changeOf(poolThat(9), preview(Date.now() - 1));
   assert.ok(old.status === "unavailable" && /expired/.test(old.reason));
-  assert.equal(reads, 0);
+  assert.ok(asked.slice(n).every((q) => /^(begin|set local|rollback)/.test(q)));
 });
 
 void test("the optimizer's line says no action and why, and never shows an allocation", () => {
