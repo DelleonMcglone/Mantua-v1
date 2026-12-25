@@ -17,7 +17,7 @@ import { operatorTurn } from "../assistant/operator-turn.ts";
 import { memoryRecorder } from "../agent-infra/usage-fake.ts";
 import { env } from "../../env.ts";
 import { msg, scripted, text, toolUse } from "../research/agent-fake.ts";
-import { mostUsd } from "./routing-account.ts";
+import { boughtBy, mostUsd } from "./routing-account.ts";
 import { fold, type ExecEvent, type OrderIntent } from "../external-exec-sim/index.ts";
 import { deniedSources } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
@@ -196,4 +196,44 @@ void test("an answer from a stored run must say that it is a simulation", () => 
   const bad = ruleProblems("10 contracts filled at 0.50.", ["routing_rehearsal"]);
   assert.ok(bad.some((x) => /not labeled a simulation/.test(x)));
   assert.deepEqual(ruleProblems("In the simulation 10 filled at 0.50.", ["routing_rehearsal"]), []);
+});
+
+void test("an order that ended unsent counts for nothing; one that may have landed, or may be sent again, counts whole", () => {
+  const { key } = intent;
+  const fees = {
+    formula: "shares_x_rate_x_p_x_1_minus_p",
+    takerRate: 0.05,
+    exponent: 1,
+    takerOnly: true,
+    makerRate: 0,
+    roundDecimals: 5,
+    minFeeUsd: 0.00001,
+  } as Parameters<typeof boughtBy>[1];
+  const at = 5;
+  const attempt = (n: number): ExecEvent => ({
+    type: "attempt",
+    key,
+    attempt: n,
+    windowMs: 10,
+    at,
+  });
+  const notSent: ExecEvent = { type: "not_sent", key, at };
+  const absent: ExecEvent = { type: "absent", key, at };
+  const timedOut: ExecEvent = { type: "timed_out", key, at };
+  const gone: ExecEvent = { type: "abandoned", key, reason: "expired", at };
+  const counts = (now: number, ...events: ExecEvent[]): number => {
+    const o = fold([{ type: "intent", key, intent, at }, ...events]).orders.get(key);
+    assert.ok(o);
+    return boughtBy(o, fees, now)?.contracts ?? 0;
+  };
+  const later = intent.validUntil;
+  assert.equal(counts(at, attempt(1), notSent, gone), 0);
+  assert.equal(counts(later, attempt(1), notSent), 0);
+  // it can still be sent again
+  assert.equal(counts(at, attempt(1), notSent), 10);
+  // each may have landed, whatever was learnt or decided since
+  assert.equal(counts(later, attempt(1), gone), 10);
+  assert.equal(counts(later, attempt(1), absent, gone), 10);
+  assert.equal(counts(later, attempt(1), timedOut, absent, gone), 10);
+  assert.equal(counts(later, attempt(1), attempt(2), notSent, gone), 10);
 });

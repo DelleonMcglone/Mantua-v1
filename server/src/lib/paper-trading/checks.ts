@@ -14,7 +14,7 @@ import { mul, SCALE, ZERO, type Micro } from "../pnl/dec.ts";
 import { walk, type ExactBook } from "./book.ts";
 import { simulatedFee, type FeeRules } from "./fees.ts";
 import { emptyImpact } from "./impact.ts";
-import type { Mode, OrderRequest } from "./types.ts";
+import { ARCHIVED, type Mode, type OrderRequest } from "./types.ts";
 
 export interface PreTradeContext {
   t: number;
@@ -67,7 +67,7 @@ export function preTradeChecks(o: OrderRequest, c: PreTradeContext): CheckResult
   const need = (ok: boolean, why: string) => (ok ? undefined : r.push(why));
   const a = c.account;
   need(a !== null, "unknown paper account");
-  need(!a?.archived, "the paper account is archived (reset): orders go to its replacement");
+  need(!a?.archived, ARCHIVED);
   need(
     a === null || a.mode === c.mode,
     `the account is a ${a?.mode ?? "?"} account, not ${c.mode}`,

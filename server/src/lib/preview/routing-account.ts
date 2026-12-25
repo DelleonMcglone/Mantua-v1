@@ -34,6 +34,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { contractSettlements } from "../../db/schema/contract-spec.ts";
 import { canonicalGames } from "../../db/schema/odds-games.ts";
+import { simAccounts } from "../../db/schema/paper-trading.ts";
 import { tradePreviews } from "../../db/schema/trade-previews.ts";
 import type { FeeParams } from "../costs/schedule.ts";
 import type { GameMeta } from "../exposure/correlation-model.ts";
@@ -41,6 +42,7 @@ import { exposureInputs } from "../exposure/positions-read.ts";
 import { payoutRulesAt } from "../exposure/rules-read.ts";
 import type { ExposurePosition } from "../exposure/types.ts";
 import { fold, type LocalOrder, type RouterExposure } from "../external-exec-sim/index.ts";
+import { mayStillLand } from "../external-exec-sim/order-log.ts";
 import { databaseRuns, RunsRefused } from "../external-exec-sim/order-log-db.ts";
 import { worstBuyMicro } from "../external-exec-sim/units.ts";
 import { contractInfo, getBalances } from "../ledger/read.ts";
@@ -50,6 +52,7 @@ import { isWorking } from "../paper-trading/lifecycle.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
 import { outstandingBuys } from "../paper-trading/outstanding.ts";
 import { latestPaperTime } from "../paper-trading/turn.ts";
+import { ARCHIVED } from "../paper-trading/types.ts";
 import { num, ZERO } from "../pnl/dec.ts";
 import { riskStateAt } from "../portfolio-intel/risk-state-read.ts";
 
@@ -89,14 +92,18 @@ export function mostUsd(fees: FeeParams, contracts: number, limitMicro: bigint |
   return Number(worstBuyMicro(fees, BigInt(Math.ceil(contracts)), limitMicro)) / 1e6;
 }
 
-/** What one run's order bought, or may still buy. */
-function boughtBy(
+/**
+ * What one run's order bought, or may still buy. One that did not reach the
+ * venue, with nothing in doubt, is over once it cannot be sent again.
+ */
+export function boughtBy(
   o: LocalOrder,
   fees: FeeParams,
   now: number,
 ): Omit<Extra, "what" | "accountId"> | null {
   const { contractId, qty, limitPriceMicro, validUntil } = o.intent;
-  const neverSent = o.attempts === 0 && (o.abandoned !== null || validUntil <= now);
+  const notSent = o.attempts === 0 || (o.status === "not_placed" && !mayStillLand(o));
+  const neverSent = notSent && (o.abandoned !== null || validUntil <= now);
   const over =
     neverSent ||
     (["filled", "cancelled", "rejected"].includes(o.status) && o.filledQty === o.venueFilledQty);
@@ -191,7 +198,7 @@ function otherRuns(
  * The paper account from one snapshot: the ledger's inputs, the balances, and
  * every buy the ledger does not show yet.
  */
-const paperSide = (db: DB, previewId: string, at: number) =>
+const paperSide = (db: DB, previewId: string, accountId: string, at: number) =>
   db.transaction(
     async (snapshot) => {
       const tx = snapshot as unknown as DB;
@@ -207,9 +214,15 @@ const paperSide = (db: DB, previewId: string, at: number) =>
       const waiting = await outstandingBuys(tx, t);
       const balances = (await getBalances(tx, "paper", t)).accounts;
       const usd = new Map(balances.map((b) => [b.accountId, b.usdRate?.usd ?? 1]));
+      const replaced = await tx
+        .select({ by: simAccounts.accountId })
+        .from(simAccounts)
+        .where(eq(simAccounts.replaces, accountId))
+        .limit(1);
       return {
         buys,
         balances,
+        archived: replaced.length > 0,
         inputs: await exposureInputs(tx, "paper", t),
         waiting: waiting.ok
           ? {
@@ -254,7 +267,7 @@ export async function routingAccount(
   let extra: Extra[];
   try {
     const runs = await earlierRuns(db);
-    paper = await paperSide(db, previewId, now);
+    paper = await paperSide(db, previewId, accountId, now);
     if (!paper.waiting.ok) return no(paper.waiting.reason);
     extra = [...paper.waiting.extra, ...otherRuns(runs, paper.buys, previewId, fees, now)];
   } catch (e) {
@@ -270,6 +283,7 @@ export async function routingAccount(
   if (x.unconverted.length > 0) return no(`no dollar rate for ${x.unconverted.join(", ")}`);
   const mine = paper.balances.find((b) => b.accountId === accountId);
   if (!mine) return no("the preview's paper account was not found");
+  if (paper.archived) return no(ARCHIVED);
   const risk = await riskStateAt(db, "paper", now);
   if (risk.state === "unknown")
     return no(`the paper account's risk state is unknown: ${risk.reason}`);

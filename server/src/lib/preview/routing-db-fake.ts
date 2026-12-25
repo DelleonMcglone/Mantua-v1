@@ -293,10 +293,15 @@ export function routingBench(switches: readonly string[]) {
     return { p, orderId: String(c.body["orderId"]) };
   };
   /** What the paper engine writes first when an order fills, before its ledger events. */
-  const fillState = async (orderId: string, to = "filled", contracts?: string) => {
-    const o = (await ordersOf(db, "live_paper", [Number(orderId)])).at(0)?.order;
+  const fillState = async (
+    orderId: string,
+    to = "filled",
+    contracts?: string,
+    on: typeof db = db,
+  ) => {
+    const o = (await ordersOf(on, "live_paper", [Number(orderId)])).at(0)?.order;
     assert.ok(o);
-    await appendTransitions(db, [
+    await appendTransitions(on, [
       {
         orderId,
         at: clock.now,
@@ -309,9 +314,9 @@ export function routingBench(switches: readonly string[]) {
     ]);
   };
   /** What the engine writes last: the fill's ledger events. */
-  const post = async (orderId: string) => {
-    const order = (await ordersOf(db, "live_paper", [Number(orderId)])).at(0)?.order;
-    const account = (await accountsOf(db, "paper")).find((a) => a.id === ACCOUNT);
+  const post = async (orderId: string, on: typeof db = db) => {
+    const order = (await ordersOf(on, "live_paper", [Number(orderId)])).at(0)?.order;
+    const account = (await accountsOf(on, "paper")).find((a) => a.id === ACCOUNT);
     assert.ok(order && account);
     const fill = {
       orderId,
@@ -325,7 +330,7 @@ export function routingBench(switches: readonly string[]) {
       liquidity: "taker",
       rule: "book_walk",
     } as never;
-    await appendEvents(db, vault, fillEvents(account, order, fill, 1));
+    await appendEvents(on, vault, fillEvents(account, order, fill, 1));
   };
   const heldOf = (a: Awaited<ReturnType<typeof account>>) =>
     a.exposure.positions.reduce((n, p) => n + p.contracts, 0);

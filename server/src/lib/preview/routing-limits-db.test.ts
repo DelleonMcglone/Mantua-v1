@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { sql } from "drizzle-orm";
 import type { RoutingRun } from "./routing-view.ts";
 
 const F = await import("./routing-db-fake.ts");
@@ -14,7 +15,8 @@ const { databaseLog } = await import("../external-exec-sim/order-log-db.ts");
 const { buy } = await import("../ledger/ledger-fake.ts");
 const { appendEvents } = await import("../ledger/store.ts");
 const { MAX_STALE_MS } = await import("../market-intel/compare.ts");
-const { createPaperAccount } = await import("../paper-trading/accounts.ts");
+const { createPaperAccount, resetPaperAccount } = await import("../paper-trading/accounts.ts");
+const { ARCHIVED } = await import("../paper-trading/types.ts");
 const { book, CID, heartbeat, settle, status } = await import("../paper-trading/paper-db-fake.ts");
 const { micro } = await import("../pnl/dec.ts");
 const { runRouting, TURN } = await import("./routing.ts");
@@ -111,6 +113,72 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     const r = await ran((await stored({ accountId: "paper-small", size: 100 })).id);
     assert.equal(r.status, "partly_filled");
     assert.ok(r.totalUsd !== null && r.totalUsd <= 20 && r.totalUsd > 19, String(r.totalUsd));
+    // what a run spent is gone from the account it was spent from, though the others have plenty
+    await wipeRuns();
+    const first = await ran((await stored({ accountId: "paper-small", size: 20 })).id);
+    assert.equal(first.filled, 20);
+    const next = await ran((await stored({ accountId: "paper-small", size: 100 })).id);
+    const both = (first.totalUsd ?? NaN) + (next.totalUsd ?? NaN);
+    assert.ok(next.filled > 0 && both <= 20, String(both));
+  });
+
+  void it("a preview of an account that was reset since is refused, with the paper checks' reason", async () => {
+    await seed();
+    on();
+    const p = await stored();
+    await resetPaperAccount(db, vault, F.ACCOUNT, {
+      newId: "paper-b3-next",
+      at: clock.now,
+      note: "test",
+    });
+    await refused(p.id, new RegExp(ARCHIVED.replace(/[()]/g, "\\$&")));
+  });
+
+  void it("a fill saved while the account is read counts once: the orders and the ledger are of one moment", async () => {
+    await seed();
+    on();
+    const { orderId } = await placed({ size: 300 });
+    const reading = await db.transaction(async (t) => {
+      const tx = t as unknown as typeof db;
+      // The first table read after the orders: the reader stops there until this is saved.
+      await tx.execute(sql`LOCK TABLE portfolio_accounts IN ACCESS EXCLUSIVE MODE`);
+      const a = account();
+      for (;;) {
+        const w = await pool.query(
+          "SELECT 1 FROM pg_locks WHERE relation = 'portfolio_accounts'::regclass AND NOT granted",
+        );
+        if (w.rowCount !== 0) break;
+        await new Promise((ok) => setTimeout(ok, 20));
+      }
+      await fillState(orderId, "filled", undefined, tx);
+      await post(orderId, tx);
+      return { a };
+    });
+    assert.equal(heldOf(await reading.a), 300);
+    assert.equal(heldOf(await account()), 300);
+  });
+
+  void it("a run that ended unsent counts for nobody, although its send was recorded in time", async () => {
+    await seed();
+    on();
+    const p = await stored({ size: 380 });
+    const answer = await runRouting(db, p.id, true, {
+      log: (l) => ({
+        ...l,
+        append: async (e, after, ticket) => {
+          await l.append(e, after, ticket);
+          if (e.type === "attempt") freeze(p.expiresAt + 1);
+        },
+      }),
+    });
+    assert.ok(answer.status === "ran" && answer.run.filled === 0);
+    const types = (await log(p.id)).map((e) => e.type);
+    assert.deepEqual(types, ["baseline", "intent", "attempt", "not_sent", "abandoned"]);
+    assert.equal(heldOf(await account()), 0);
+    await status(db, clock.now - 1, "open");
+    await book(db, clock.now - 1, [["0.49", "2000"]], [["0.50", "2000"]]);
+    await heartbeat(db, clock.now - 1);
+    assert.equal((await ran((await stored({ size: 380 })).id)).filled, 380);
   });
 
   void it("an order logged as sent counts whole until its fate is known; one in a settled contract does not", async () => {
@@ -391,6 +459,30 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     assert.deepEqual([hung.status, reads], ["busy", 2]);
     assert.equal((await ran((await stored()).id)).status, "filled");
     assert.equal((await ran(p.id)).status, "filled");
+  });
+
+  void it("a call that gives up while a write is unanswered keeps its turn: the write may yet land", async () => {
+    await seed();
+    on();
+    const p = await stored();
+    let writes = 0;
+    const hung = await runRouting(db, p.id, true, {
+      limitMs: 5_000,
+      log: (l) => ({
+        ...l,
+        append: () => {
+          writes += 1;
+          return new Promise(() => undefined);
+        },
+      }),
+    });
+    assert.deepEqual([hung.status, writes], ["busy", 1]);
+    const held = () => pool.query("SELECT 1 FROM job_leases WHERE name = $1", [TURN.name]);
+    await new Promise((ok) => setTimeout(ok, 500));
+    assert.equal((await held()).rowCount, 1);
+    const next = await runRouting(db, (await stored()).id, true);
+    assert.ok(next.status === "busy", next.status);
+    assert.match(next.reason, /another simulated run is being decided/);
   });
 
   const oldAccount = async (contractId: string, contracts: number, price: number) => {
