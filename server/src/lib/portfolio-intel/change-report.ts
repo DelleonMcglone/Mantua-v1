@@ -12,6 +12,7 @@
  *   - the analysis refuses (an unknown risk state, a contract that cannot
  *     be read or filled, a malformed size);
  *   - a contract is closed or settled and the ledger has not been paid;
+ *   - what a paper buy can still cost cannot be determined;
  *   - the ledger's parts do not sum exactly to its equity, the view does
  *     not reconcile, or a holding has no current mark;
  *   - the ledger's equity or cost is not the one the analysis used.
@@ -170,19 +171,25 @@ export function viewProblem(
 }
 
 const dollars = (x: number): string => `$${x.toFixed(2)}`;
+/** A most, rounded up to the cent, so it is never below the amount. */
+const atMost = (x: number): string => dollars(Math.ceil(x * 100 - 1e-6) / 100);
 
 /** What the figures leave out or lean on in this portfolio, said only when it applies. */
 export function paperNotes(
-  p: Pick<PaperView, "working" | "replay" | "archived"> & {
+  p: Pick<PaperView, "working" | "missing" | "replay" | "archived"> & {
     view: Extract<ViewResult, { ok: true }>;
   },
 ): string[] {
-  const { view, working, replay, archived } = p;
+  const { view, working, missing, replay, archived } = p;
   const partly = view.positions.filter((x) => x.liquidity === "partly exitable").length;
   const out: string[] = [];
   if (working.buys > 0)
     out.push(
-      `${String(working.buys)} paper buy order(s) are still working and are not in the figures above: they hold back ${dollars(working.reservedUsd)}, and if they fill, up to that much more can be lost.`,
+      `${String(working.buys)} paper buy order(s) are still working. The preview's "Portfolio impact" section counts them as if they had filled; the figures here do not. They hold back ${dollars(working.reservedUsd)}, and if they fill, up to that much more can be lost.`,
+    );
+  if (missing.orders > 0)
+    out.push(
+      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts ${missing.usd === null ? "whose cost the recorded fills do not show" : `that cost up to ${atMost(missing.usd)}`} are in none of the figures here, and cash, available cash and equity still include the money for them. "Portfolio impact" counts them.${missing.archived > 0 ? ` ${String(missing.archived)} of them belong to accounts a reset archived, whose cash is not counted.` : ""}`,
     );
   if (working.sells > 0)
     out.push(
@@ -250,8 +257,8 @@ export async function paperChangeReport(
       .map(({ topic, direction, text }) => ({ topic, direction, text })),
     responses: a.riskState.responses.map((r) => `${r.response}: ${r.because}`),
     notes: [
-      SCOPE_NOTE,
       ...paperNotes({ ...paper, view: v }),
+      SCOPE_NOTE,
       BASIS_NOTE,
       ...(a.change.reduced > 0 ? [REDUCTION_NOTE] : []),
       ...(a.change.added > 0 ? [FILL_NOTE] : []),

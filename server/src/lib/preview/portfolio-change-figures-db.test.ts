@@ -240,12 +240,24 @@ void describe(
       quantity: number,
       price: number,
       accountId = A,
+      orderId?: number,
     ): Promise<Held> => {
       n += 1;
       const at = { accountId, venueTime: T - 2500, venueRecordId: `f${String(n)}` };
       const charge = round(quantity * feeAt(price), 6);
       await post(tx, [
-        buy(contract, quantity, price, { ...at, amount: -round(quantity * price, 6) }),
+        buy(contract, quantity, price, {
+          ...at,
+          amount: -round(quantity * price, 6),
+          ...(orderId === undefined
+            ? {}
+            : {
+                source: "paper" as const,
+                links: {
+                  paper: { orderId: String(orderId), mode: "live_paper", settingsVersion: 1 },
+                },
+              }),
+        }),
         fee(contract, "buy", -charge, { ...at, venueRecordId: `f${String(n)}-fee` }),
       ]);
       return { account: accountId, contract, quantity, paid: quantity * price + charge };
@@ -479,53 +491,207 @@ void describe(
         assert.equal(row("drawdown_bad_week")?.current, round(s.drawdown.currentPct, 4));
       }));
 
+    /** A paper order as the engine leaves it, with its latest state and what has filled. */
+    const order = async (
+      tx: Tx,
+      o: {
+        quantity: number;
+        reserve?: string;
+        filled?: number;
+        side?: string;
+        state?: string;
+        accountId?: string;
+        mode?: string;
+        /** What the fill cost a contract, and its fee, in the order's own fills. */
+        fill?: [price: number, fee: number];
+      },
+    ): Promise<number> => {
+      const filled = o.filled ?? 0;
+      const row = {
+        accountId: o.accountId ?? A,
+        mode: o.mode ?? "live_paper",
+        contractId: CID,
+        side: o.side ?? "buy",
+        settingsVersion: 1,
+      };
+      const [x] = await tx
+        .insert(simOrders)
+        .values({
+          ...row,
+          venue: "polymarket",
+          kind: "limit",
+          quantity: String(o.quantity),
+          limitPrice: "0.45",
+          tif: "GTC",
+          placedAt: new Date(T - 3000),
+          checks: o.reserve === undefined ? {} : { reserve: o.reserve },
+        })
+        .returning({ id: simOrders.id });
+      await tx.insert(simOrderEvents).values({
+        orderId: x.id,
+        at: new Date(T - 2500),
+        state: o.state ?? (filled > 0 ? "partially_filled" : "accepted"),
+        reason: "test",
+        filled: String(filled),
+      });
+      if (o.fill)
+        await tx.insert(schema.simFills).values({
+          ...row,
+          orderId: x.id,
+          seq: 1,
+          at: new Date(T - 2500),
+          price: String(o.fill[0]),
+          quantity: String(filled),
+          liquidity: "taker",
+          rule: "test",
+          fee: String(o.fill[1]),
+        });
+      return x.id;
+    };
+
     void it("part of a buy filled and the rest is working: only the rest is held back, once", async () =>
       undone(async (tx) => {
-        const held = [await hold(tx, CID, 40, 0.45)];
-        const order = async (side: string, quantity: string, reserve: string, filled: string) => {
-          const [o] = await tx
-            .insert(simOrders)
-            .values({
-              accountId: A,
-              mode: "live_paper",
-              venue: "polymarket",
-              contractId: CID,
-              side,
-              kind: "limit",
-              quantity,
-              limitPrice: "0.45",
-              tif: "GTC",
-              placedAt: new Date(T - 3000),
-              settingsVersion: 1,
-              checks: { reserve },
-            })
-            .returning({ id: simOrders.id });
-          await tx.insert(simOrderEvents).values({
-            orderId: o.id,
-            at: new Date(T - 2500),
-            state: Number(filled) > 0 ? "partially_filled" : "accepted",
-            reason: "test",
-            filled,
-          });
-          return o.id;
-        };
-        const id = await order("buy", "100", "46.2375", "40");
+        const id = await order(tx, { quantity: 100, reserve: "46.2375", filled: 40 });
+        const held = [await hold(tx, CID, 40, 0.45, A, id)];
         const locked = (46.2375 * 60) / 100;
         const c = await report(tx);
         compare(c, held, [], { cash: cashAfter(held), locked, note: "part filled" });
-        assert.ok(
-          c.notes.some(
-            (x) => x.startsWith("1 paper buy order(s) are still working") && x.includes("$27.74"),
-          ),
-          JSON.stringify(c.notes),
-        );
-        await order("sell", "10", "0", "0");
+        const said = c.notes[0];
+        assert.ok(said.startsWith("1 paper buy order(s) are still working"), said);
+        assert.match(said, /"Portfolio impact" section counts them.*here do not.*\$27\.74/);
+        await order(tx, { side: "sell", quantity: 10, reserve: "0" });
         assert.ok((await report(tx)).notes.some((x) => /1 paper sell order\(s\)/.test(x)));
         // more held back than there is cash: the ledger does not add up, and nothing is shown
-        await order("buy", "100", "20000", "0");
+        await order(tx, { quantity: 100, reserve: "20000" });
         const bad = await paperChangeReport(tx, { add: [], reduce: [] });
         assert.ok(bad.status === "unavailable" && /does not reconcile/.test(bad.reason));
-        assert.ok(id > 0);
+      }));
+
+    void it("fills that cost more than their share: what is held back is what the reserve has left", async () =>
+      undone(async (tx) => {
+        // half filled for 40 of the 46.2375: 6.2375 is left, not the half share of 23.11875
+        const id = await order(tx, {
+          quantity: 100,
+          reserve: "46.2375",
+          filled: 50,
+          fill: [0.78, 1],
+        });
+        const held = [await hold(tx, CID, 50, 0.78, A, id)];
+        const c = await report(tx);
+        compare(c, held, [], { cash: cashAfter(held), locked: 6.2375, note: "dear fills" });
+        assert.match(c.notes[0], /\$6\.24/);
+      }));
+
+    void it("a replay account's working buy is held back and said like any other", async () =>
+      undone(async (tx) => {
+        await account(tx, "paper-fig-replay", 1000, "replay");
+        const resting = { quantity: 300, reserve: "138.7125" };
+        await order(tx, { ...resting, accountId: "paper-fig-replay", mode: "replay" });
+        const c = await report(tx);
+        compare(c, [], [], {
+          cash: START + 1000,
+          locked: 138.7125,
+          peak: START + 1000,
+          note: "replay order",
+        });
+        assert.match(c.notes[0], /^1 paper buy.*\$138\.71/);
+      }));
+
+    void it("a buy whose remaining cost cannot be known: no figures, and the order is named", async () =>
+      undone(async (tx) => {
+        const id = await order(tx, { quantity: 100 });
+        const c = await paperChangeReport(tx, { add: [], reduce: [] });
+        assert.ok(c.status === "unavailable", JSON.stringify(c));
+        assert.match(
+          c.reason,
+          new RegExp(`paper order ${String(id)} cannot be determined: it has no recorded reserve`),
+        );
+      }));
+
+    void it("fills an ended order made that the ledger does not hold are said, not counted", async () =>
+      undone(async (tx) => {
+        // 50 at 0.78 and a fee of 1: 40, not the 23.12 that is half of the reserve
+        const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
+        const id = await order(tx, { ...ended, fill: [0.78, 1] });
+        const c = await report(tx);
+        compare(c, [], [], { cash: START, note: "missing fills" });
+        assert.match(
+          c.notes[0],
+          /^1 ended paper buy order\(s\) filled more than the ledger holds.*up to \$40\.00/,
+        );
+        // the cash compared above is the whole start: the note says the money is still in it
+        assert.match(c.notes[0], /cash, available cash and equity still include the money/);
+        // part of it in the ledger: the whole cost, never less than the missing part's
+        const held = [await hold(tx, CID, 20, 0.78, A, id)];
+        const part = await report(tx);
+        compare(part, held, [], { cash: cashAfter(held), note: "part missing" });
+        assert.match(part.notes[0], /up to \$40\.00/);
+      }));
+
+    void it("missing fills of an archived account: said, and that its cash is not counted", async () =>
+      undone(async (tx) => {
+        const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
+        await order(tx, { ...ended, fill: [0.78, 1] });
+        await resetPaperAccount(tx, vault, A, {
+          newId: "paper-fig-new",
+          at: T - 1000,
+          note: "test",
+          capital: micro("4000"),
+        });
+        const c = await report(tx);
+        compare(c, [], [], { cash: 4000, peak: 4000, note: "archived, missing fills" });
+        assert.match(
+          c.notes[0],
+          /^1 ended paper buy.*1 of them belong to accounts a reset archived/,
+        );
+      }));
+
+    void it("missing fills with no recorded cost: said without a figure", async () =>
+      undone(async (tx) => {
+        const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
+        await order(tx, { ...ended, fill: [0.78, 1] });
+        await order(tx, ended);
+        const [said] = (await report(tx)).notes;
+        assert.match(said, /^2 ended paper buy.*whose cost the recorded fills do not show/);
+        assert.ok(!said.includes("$"), said);
+      }));
+
+    void it("two accounts at an intraday high: the response is one that could be reached, not one that is", async () =>
+      undone(async (tx) => {
+        await account(tx, "paper-fig-b");
+        const held = [
+          await hold(tx, CID, 2000, 0.05),
+          await hold(tx, CID, 2000, 0.05, "paper-fig-b"),
+          await hold(tx, "fig-g2-away", 2000, 0.05),
+          await hold(tx, "fig-g2-away", 2000, 0.05, "paper-fig-b"),
+        ];
+        const c = await report(tx);
+        const text = c.tradeoffs.find((t) => t.topic === "drawdown")?.text ?? "";
+        // lost before the day ends: no daily record holds the high
+        const paidAt = T + 2 * HOUR;
+        await post(
+          tx,
+          held.map((h, k) =>
+            ev({
+              type: "settlement",
+              contractId: h.contract,
+              quantity: h.quantity,
+              price: 0,
+              amount: 0,
+              accountId: h.account,
+              venueTime: paidAt,
+              venueRecordId: `high-${String(k)}`,
+            }),
+          ),
+        );
+        freeze(paidAt + 1000);
+        const s = await riskStatusAt(tx, "paper", paidAt + 1000, paidAt + 1000);
+        const shown = c.rows.find((r) => r.key === "drawdown_bad_week")?.current ?? 0;
+        // the policy's record has no day that ended on the high: it says less, and has no response
+        assert.ok(shown > 0.1 && s.drawdown.currentPct < 0.05, `${String(shown)} ${text}`);
+        assert.equal(s.drawdown.level, null);
+        assert.match(text, /That could reach the risk policy's response reduce_kelly/);
+        assert.match(text, /the policy counts it only if the day ends on it/);
       }));
 
     void it("a void gives the money back and leaves nothing, and a part sold leaves the rest", async () =>

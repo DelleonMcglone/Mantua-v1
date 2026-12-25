@@ -7,6 +7,7 @@ import {
   readChange,
   restatement,
   rowLine,
+  rowValue,
   shown,
   spoken,
   withoutChange,
@@ -115,6 +116,14 @@ void describe("trade preview screen, pure half (Task 028)", () => {
     const odd = { ...p, portfolioChange: { status: "?" } } as unknown as Preview;
     assert.equal(withReadableChange(odd).portfolioChange?.status, "unavailable");
     assert.deepEqual(withoutChange(pending), p);
+  });
+  void it("shows a drawdown to the hundredth of a percent, as it is held against the policy's levels", () => {
+    const row = { key: "drawdown_bad_week", unit: "share" } as const;
+    assert.deepEqual(
+      [rowValue(row, 0.0999), rowValue(row, 0.1), rowValue(row, null)],
+      ["9.99%", "10.00%", "not available"],
+    );
+    assert.equal(rowValue({ key: "bad_week_share", unit: "share" }, 0.0512), "5.1%");
   });
   void it("lives at /ops/preview", () => {
     assert.ok(isTradePreviewPath("/ops/preview/") && !isTradePreviewPath("/ops"));

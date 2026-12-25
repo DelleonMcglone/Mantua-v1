@@ -171,7 +171,7 @@ void test("drawdown is read against the risk policy's own response levels", () =
   assert.equal(topic(cut, "drawdown").direction, "better");
   assert.match(
     topic(cut, "drawdown").text,
-    /15\.4% below its peak \(34\.6% as it is now\)\. That reaches the risk policy's response reduce_kelly \(at 10%\)/,
+    /15\.38% below its peak \(34\.62% as it is now\)\. That could reach the risk policy's response reduce_kelly \(at 10%\)\. Whether it does depends on the peak/,
   );
   assert.match(
     topic(cut, "expected value").text,

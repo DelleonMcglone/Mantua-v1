@@ -1,4 +1,4 @@
-import { exactUsd, readAt, shown, type PortfolioChange } from "./preview-core.ts";
+import { exactUsd, readAt, rowValue, type PortfolioChange } from "./preview-core.ts";
 
 /**
  * Plan B2 — what the trade would do to the paper portfolio, beside the
@@ -26,7 +26,7 @@ export function PortfolioChangeSection({ c }: { c: PortfolioChange }) {
           Reading the paper portfolio. You can confirm without waiting for it.
         </p>
       ) : c.status === "unavailable" ? (
-        <p className="mt-2 text-sm">
+        <p className="mt-2 text-sm wrap-anywhere">
           <strong>Unavailable:</strong> {c.reason}
         </p>
       ) : (
@@ -43,7 +43,7 @@ function Figures({ c }: { c: Extract<PortfolioChange, { status: "available" }> }
       {c.responses.length > 0 && (
         <ul className="mt-2 space-y-1">
           {c.responses.map((r) => (
-            <li key={r} className="border-l-4 border-border-soft pl-2 text-sm">
+            <li key={r} className="border-l-4 border-border-soft pl-2 text-sm wrap-anywhere">
               <strong>Warning:</strong> risk policy response in force, {r}
             </li>
           ))}
@@ -81,9 +81,9 @@ function Figures({ c }: { c: Extract<PortfolioChange, { status: "available" }> }
                 <th scope="row" className="py-1 text-left font-normal text-text-dim">
                   {r.label}
                 </th>
-                <td className={cell}>{shown({ value: r.proposed, unit: r.unit })}</td>
-                <td className={cell}>{shown({ value: r.current, unit: r.unit })}</td>
-                <td className={cell}>{shown({ value: r.noAction, unit: r.unit })}</td>
+                <td className={cell}>{rowValue(r, r.proposed)}</td>
+                <td className={cell}>{rowValue(r, r.current)}</td>
+                <td className={cell}>{rowValue(r, r.noAction)}</td>
               </tr>
             ))}
           </tbody>
@@ -101,12 +101,12 @@ function Figures({ c }: { c: Extract<PortfolioChange, { status: "available" }> }
           </div>
         ))}
       </dl>
-      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
+      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm wrap-anywhere">
         {c.tradeoffs.map((t) => (
           <li key={t.topic}>{t.text}</li>
         ))}
       </ul>
-      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim">
+      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim wrap-anywhere">
         <li>Cost of the trade used here: {exactUsd(c.change.addedCostUsd)}.</li>
         {c.notes.map((t) => (
           <li key={t}>{t}</li>
