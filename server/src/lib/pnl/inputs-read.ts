@@ -7,8 +7,9 @@
  * Read-only.
  */
 
-import { inArray } from "drizzle-orm";
+import { and, inArray, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
+import { contractSettlements } from "../../db/schema/contract-spec.ts";
 import { tradeCalls } from "../../db/schema/trade-calls.ts";
 import { predictedPayout } from "../contract-spec/settlement-predict.ts";
 import { gameResult } from "../contract-spec/settlement-store.ts";
@@ -45,6 +46,17 @@ export async function callsOf(db: DB, ids: readonly number[]) {
   return out;
 }
 
+/** What the venue paid per contract, for the payouts stored by as_of. */
+async function storedPayoutsAt(db: DB, ids: readonly string[], asOf: number) {
+  if (ids.length === 0) return new Map<string, number>();
+  const s = contractSettlements;
+  const rows = await db
+    .select({ id: s.contractId, payout: s.actualPayout })
+    .from(s)
+    .where(and(inArray(s.contractId, [...ids]), lte(s.observedAt, new Date(asOf))));
+  return new Map(rows.map((r) => [r.id, Number(r.payout)]));
+}
+
 /**
  * @param db the Drizzle client
  * @param type paper or live
@@ -60,6 +72,7 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
   const decisionMid = new Map(
     [...calls].flatMap(([id, c]) => (c.mid === null ? [] : [[id, c.mid] as [number, number]])),
   );
+  const storedPayouts = await storedPayoutsAt(db, l.ids, asOf);
   const inputs: AccountInput[] = [];
   for (const account of l.accounts) {
     const events = l.events.get(account.id) ?? [];
@@ -97,6 +110,7 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
       method,
       marks,
       lastExits,
+      storedPayouts,
       pending: new Set(waiting.map((p) => p.contractId)),
       expectedPayout,
       decisionMid,

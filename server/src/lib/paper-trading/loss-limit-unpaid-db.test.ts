@@ -1,7 +1,8 @@
 /**
  * SF-017: a loss counts against the day's, week's and season's loss limits
- * while its position has no buyers, or its market has closed and not paid.
- * It is counted once, in the period it was made in. Through the real path:
+ * while its position has no buyers, or its market has closed and not paid,
+ * in the period it was learned in, however late a score or payout is stored
+ * or booked, and in no period's limits too little. Through the real path:
  * ledger, marks, P&L, risk status and the pre-trade checks.
  */
 
@@ -292,8 +293,8 @@ void describe(
     ] as const) {
       const lost = quantity / 2;
       /** What the period before counted: the fee to sell, and nothing of the loss itself. */
-      const seen = async () => {
-        const l = (await limits(boundary - MIN))[index];
+      const unhurt = async (t = boundary - MIN) => {
+        const l = (await limits(t))[index];
         assert.ok(l.used < lost / 10, JSON.stringify(l));
         return l.used;
       };
@@ -308,7 +309,7 @@ void describe(
       };
       void it(`a score stored after ${name} does not move the loss into the period before`, async () => {
         await closedBefore(boundary, quantity);
-        const before = await seen();
+        const before = await unhurt();
         await scored(false);
         await breached(boundary + HOUR, before);
         await paid(boundary + 2 * HOUR, "0");
@@ -317,13 +318,49 @@ void describe(
       void it(`nor does a payout stored after ${name} for a market settled before it`, async () => {
         await closedBefore(boundary, quantity);
         await market(db, boundary - 30 * MIN, "settled");
-        const before = await seen();
+        const before = await unhurt();
         await settledLate(boundary - 30 * MIN, boundary + HOUR, "0");
         await breached(boundary + HOUR + MIN / 2, before);
         await runPaperEngine(db, vault, "live_paper", boundary + HOUR + MIN);
         await breached(boundary + 2 * HOUR, before);
       });
+      for (const seen of ["closed", "open"])
+        void it(`a payout stored before ${name} counts from then, though booked after it (market seen as ${seen})`, async () => {
+          await closedBefore(boundary, quantity);
+          await market(db, boundary - 30 * MIN, seen);
+          await unhurt(boundary - 20 * MIN);
+          await settle(db, boundary - 10 * MIN, "0");
+          await breached(boundary - 5 * MIN, 0);
+          // still not booked: the new period does not know it was seen, and counts it too
+          const l = (await limits(boundary + 5 * MIN))[index];
+          assert.equal(l.status, "breached");
+          await runPaperEngine(db, vault, "live_paper", boundary + 10 * MIN);
+          assert.equal((await limits(boundary + 15 * MIN))[index].used, 0);
+        });
     }
+
+    void it("a win stored before midnight and booked days later is a gain once: it hides no later loss", async () => {
+      const midnight = Date.parse("2026-12-03T00:00:00Z");
+      for (const seen of ["closed", "open"]) {
+        await db.execute(WIPE);
+        await closedBefore(midnight, 1000);
+        await market(db, midnight - 30 * MIN, seen);
+        await settle(db, midnight - 10 * MIN, "1");
+        assert.equal((await limits(midnight - MIN))[0].used, 0);
+        await lose("paper-a", 400, midnight + HOUR);
+        assert.deepEqual(
+          (await limits(midnight + 2 * HOUR)).map((l) => [l.used, l.status]),
+          [
+            [400, "breached"],
+            [0, "ok"],
+            [0, "ok"],
+          ],
+          seen,
+        );
+        await runPaperEngine(db, vault, "live_paper", midnight + 3 * HOUR);
+        assert.equal((await limits(midnight + 4 * HOUR))[0].used, 400);
+      }
+    });
 
     void it("a loss known before midnight and not yet paid stays in every day's limit until it is paid", async () => {
       const midnight = Date.parse("2026-12-03T00:00:00Z");

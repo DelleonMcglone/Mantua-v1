@@ -138,11 +138,17 @@ paid, and a breached limit could read ok.
   or expected to pay when that is less.
 - **A loss counts in the period the market showed it in.** When the position is
   paid later, that day counts only the difference from its last value.
-- **A period starts from what the market last showed,** never from a result or a
-  payout, which can be stored after the period began. So a loss learned from a
-  late score counts in the period it was learned in, and is never in neither.
-  The other side of this is strict: a loss known from the score before midnight
-  counts again each day until it is paid.
+- **A stored payout counts from the moment it is stored,** though the engine books
+  it later: the ledger dates the payment at that moment, so waiting for the engine
+  would leave the loss in neither period.
+- **A period starts from what the market last showed,** never from a losing result
+  or payout, which can be stored after the period began. So a loss learned from a
+  late score or payout counts in the period it was learned in. The other side of
+  this is strict: a loss known before a day, week or season began counts again in
+  it until the payment is booked, and on that day too when only the score was
+  known.
+- **A win stored before the period began** is no gain of the new period, and it
+  raises the equity the period starts from.
 - **The equity a period starts from** includes the same values, so the next day's
   limits are a share of what was left.
 - **A gain is treated the same way.** A winner whose market closes keeps its last
