@@ -38,6 +38,13 @@ const { NOT_SIMULATED_NOTE, paperChangeReport } =
   await import("../portfolio-intel/change-report.ts");
 const { NO_SIGNAL_REASON } = await import("../portfolio-intel/optimizer.ts");
 const { abandonPreview } = await import("./create.ts");
+const { testWipe } = await import("../test-wipe.ts");
+const { dbPoolSnapshot } = await import("../../db/client.ts");
+const { monitorAlerts } = await import("../../db/schema/event-alerts.ts");
+const { behindAlertedSince, dueAlerts, priorAlerts } = await import("../events/log-read.ts");
+const { deliverDue } = await import("../events/deliver.ts");
+const { operatorView } = await import("../events/view-read.ts");
+const { CHANGE_LINK, recordChange } = await import("./portfolio-change-activity.ts");
 const { getPreview } = await import("./store.ts");
 type PortfolioChange = import("./portfolio-change.ts").PortfolioChange;
 /** A preview as the API sent it, with the change the screen then asked for. */
@@ -71,6 +78,7 @@ void describe(
     };
     const clean = async () => {
       await db.execute(WIPE);
+      await db.execute(testWipe(["monitor_alert_deliveries", "monitor_alerts"]));
       await db
         .delete(consensusProbabilities)
         .where(eq(consensusProbabilities.canonicalGameId, GAME));
@@ -87,8 +95,18 @@ void describe(
         headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+      const answer = { status: r.status, body: (await r.json()) as Record<string, unknown> };
+      // the line on the events page is written after the answer
+      if (path.endsWith("/portfolio-change"))
+        for (let k = 0; k < 200 && dbPoolSnapshot().total > dbPoolSnapshot().idle; k += 1)
+          await new Promise((done) => setTimeout(done, 10));
+      return answer;
     };
+    /** The lines about one preview, as the operator's events page gets them. */
+    const linesOf = async (id: string) =>
+      (await operatorView(db, now - HOUR)).alerts.filter((a) =>
+        a.happened.some((x) => x.includes(id)),
+      );
     const create = async (over: Record<string, unknown> = {}) => {
       const r = await call("", {
         contractId: CID,
@@ -262,6 +280,76 @@ void describe(
       assert.match(why(await reopened(next.id)), /decided/);
     });
 
+    void it("on: /ops/events lists each answer once per preview, without a figure; off, nothing is written", async () => {
+      const count = async () => (await db.select().from(monitorAlerts)).length;
+      setSwitch(undefined);
+      const before = await count();
+      const off = await create();
+      const none = await fetch(`${base}/api/ops/preview/${off.id}/portfolio-change`, {
+        headers: { authorization: `Bearer ${KEY}` },
+      });
+      assert.equal(none.status, 404);
+      assert.equal(await count(), before);
+
+      setSwitch("operator");
+      assert.equal((await call("/pv-none/portfolio-change")).status, 404);
+      assert.equal(await count(), before);
+      const p = await create();
+      await reopened(p.id);
+      const [line, ...more] = await linesOf(p.id);
+      assert.ok(line);
+      assert.equal(more.length, 0);
+      assert.deepEqual(line, {
+        id: line.id,
+        priority: "low",
+        title: "Portfolio change shown for a trade preview",
+        happened: [`preview ${p.id}: the portfolio change was worked out`],
+        affects: ["nothing: it reads the paper portfolio and changes no preview, order or limit"],
+        mantuaDid: ["showed it beside the preview"],
+        link: CHANGE_LINK,
+        mode: "new",
+        createdAt: new Date(now).toISOString(),
+        deliverAfter: new Date(now).toISOString(),
+        deliveries: [{ channel: "in_app", outcome: "shown", detail: "listed in the app" }],
+      });
+      // decided: the other answer, with its reason, once
+      await abandonPreview(db, p.id, now);
+      await reopened(p.id);
+      await reopened(p.id);
+      const both = await linesOf(p.id);
+      assert.equal(both.length, 2);
+      const refused = both.find((a) => a.id !== line.id);
+      assert.deepEqual(refused?.happened, [`preview ${p.id}: this preview was already decided`]);
+      assert.deepEqual(refused.mantuaDid, ["showed the reason instead"]);
+    });
+
+    void it("the monitor is not misled by such a line, and it is never sent to a phone", async () => {
+      setSwitch("operator");
+      const p = await create();
+      assert.equal((await linesOf(p.id)).length, 1);
+      assert.equal(await behindAlertedSince(db, now - HOUR), false);
+      assert.deepEqual(await priorAlerts(db, "operator", now - HOUR), []);
+      const none = new Proxy({}, { get: () => assert.fail("a push was tried") });
+      const sent = await deliverDue(db, none as Parameters<typeof deliverDue>[1], now);
+      assert.deepEqual(sent, { pushed: 0, skipped: 0, failed: 0 });
+      assert.deepEqual(await dueAlerts(db, "push", now), []);
+    });
+
+    void it("a line that cannot be written costs nothing: the answer is the same and nothing is thrown", async () => {
+      setSwitch("operator");
+      const holder = await pool.connect();
+      try {
+        await holder.query("begin");
+        await holder.query("lock table monitor_alerts in access exclusive mode");
+        const p = await create();
+        assert.equal(shown(p).status, "available");
+        await recordChange(db, p.id, { status: "available" }, now);
+      } finally {
+        await holder.query("rollback");
+        holder.release();
+      }
+    });
+
     void it("on: the confirmation is the recorded one and the paper order is placed as before", async () => {
       setSwitch("operator");
       const p = await create();
@@ -277,7 +365,6 @@ void describe(
 
     void it("given up: nothing more is read, and however many are asked for only one slot is taken", async () => {
       setSwitch(undefined);
-      const { dbPoolSnapshot } = await import("../../db/client.ts");
       const p = await create();
       const proto = pg.Client.prototype as unknown as { query: (...a: unknown[]) => unknown };
       const real = proto.query;

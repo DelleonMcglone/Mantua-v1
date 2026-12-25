@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { ZodType } from "zod";
 import { db } from "../db/client.ts";
@@ -9,6 +10,7 @@ import { confirmPaperOrder } from "../lib/preview/confirm.ts";
 import { abandonPreview, createPreview, refreshPreview } from "../lib/preview/create.ts";
 import { currentOf } from "../lib/preview/current-read.ts";
 import { validity } from "../lib/preview/freeze.ts";
+import { recordChange } from "../lib/preview/portfolio-change-activity.ts";
 import { portfolioChangeOf, type SentPreview } from "../lib/preview/portfolio-change.ts";
 import { runRouting, storedRouting } from "../lib/preview/routing.ts";
 import { previewSettingsAt, readPreviewSettings } from "../lib/preview/settings.ts";
@@ -33,7 +35,7 @@ import { confirmSchema, createSchema, refreshSchema } from "./ops-preview-schema
  * screen then asks for the change itself, so the preview is not held back
  * (`lib/preview/portfolio-change.ts`). Off, neither exists.
  *
- *   GET  /api/ops/preview/:id/portfolio-change
+ *   GET  /api/ops/preview/:id/portfolio-change   also leaves one line on /ops/events
  *
  * Plan B3, with EXEC_SIM_ROUTING=operator: the simulated routing of a
  * confirmed preview (`lib/preview/routing.ts`), and `simulatedRouting: true`
@@ -157,7 +159,10 @@ opsPreviewRouter.get(
         return;
       }
       res.setHeader("Cache-Control", "no-store");
+      const left = gone.signal.aborted; // before the answer: it closes the response too
       res.json(change);
+      // its line on /ops/events; the answer does not wait for it, and nobody saw one after leaving
+      if (!left) waitUntil(recordChange(db, id(req), change, Date.now()));
     } catch (e) {
       fail(res, e);
     }
