@@ -78,7 +78,7 @@ void describe(
     };
     const clean = async () => {
       await db.execute(WIPE);
-      await db.execute(testWipe(["monitor_alert_deliveries", "monitor_alerts"]));
+      await db.execute(testWipe(["monitor_alerts", "monitor_alert_deliveries"]));
       await db
         .delete(consensusProbabilities)
         .where(eq(consensusProbabilities.canonicalGameId, GAME));

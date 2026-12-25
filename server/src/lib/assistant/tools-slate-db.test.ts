@@ -35,7 +35,7 @@ void describe(
     let lock: pgTypes.PoolClient | null = null;
     const wipe = () =>
       db.execute(
-        testWipe(["monitor_alert_deliveries", "monitor_alerts", "decision_steps", "decisions"]),
+        testWipe(["monitor_alerts", "monitor_alert_deliveries", "decision_steps", "decisions"]),
       );
     const ask = (conversationId?: string) =>
       compareGame.run(
@@ -122,11 +122,11 @@ void describe(
 );
 
 void describe("the line of a venue comparison (plan B1)", () => {
-  const row = (restriction: "restricted" | "cleared") =>
+  const row = (restriction: "restricted" | "permitted") =>
     ({ restriction }) as unknown as Parameters<typeof comparisonLine>[2][number];
   void it("says that rows were read only when one is not restricted, and none for no row or no asker", () => {
     const asker = { conversationId: "C-1" };
-    const some = comparisonLine(GAME, asker, [row("restricted"), row("cleared")]);
+    const some = comparisonLine(GAME, asker, [row("restricted"), row("permitted")]);
     assert.match(some?.happened[0] ?? "", /venue rows were read$/);
     assert.match(some?.mantuaDid[0] ?? "", /withheld any that is restricted/);
     const none = comparisonLine(GAME, asker, [row("restricted")]);
