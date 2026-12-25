@@ -11,11 +11,11 @@
  */
 
 import type { DB } from "../db/client.ts";
-import { alertOnce, type UsageAlert } from "./agent-infra/usage-store.ts";
 import { errorText } from "./error-text.ts";
+import { raiseOnce, type OperatorAlert } from "./events/raise-once.ts";
 import { logger } from "./logger.ts";
 
-export type Activity = Omit<UsageAlert, "priority"> & {
+export type Activity = Omit<OperatorAlert, "priority"> & {
   key: string;
   /** Never the bare page: the monitor reads that link as its own "detection is behind" alert. */
   about: "portfolio-change" | "simulated-routing" | "venue-comparison";
@@ -29,13 +29,12 @@ export type Activity = Omit<UsageAlert, "priority"> & {
 export async function recordActivity(db: DB, a: Activity, nowMs: number): Promise<void> {
   const { key, about, ...said } = a;
   try {
-    const r = await alertOnce(
+    const r = await raiseOnce(
       db,
       `${about} ${key}`,
       { ...said, priority: "low" },
-      nowMs,
-      undefined,
       `/ops/events?about=${about}`,
+      nowMs,
     );
     // "busy": the same line is being written by another request
     if (r === "busy") logger.info({ about, key }, "operator activity: its line is being written");

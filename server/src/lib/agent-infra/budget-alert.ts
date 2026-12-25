@@ -14,7 +14,8 @@
  */
 
 import type { DB } from "../../db/client.ts";
-import { alertOnce, type UsageAlert, usageTotal, type UsageTotals } from "./usage-store.ts";
+import type { OperatorAlert } from "../events/raise-once.ts";
+import { alertOnce, usageTotal, type UsageTotals } from "./usage-store.ts";
 
 export interface BudgetInput {
   budgetUsd: number;
@@ -185,7 +186,7 @@ export async function checkModelBudget(db: DB, b: ModelBudget): Promise<ModelBud
   const alerted: number[] = [];
   for (const t of status.crossed) {
     const urgent = status.level === "critical" || status.level === "exhausted";
-    const alert: UsageAlert = {
+    const alert: OperatorAlert = {
       priority: urgent ? "high" : "medium",
       title: `${urgent ? "High" : "Medium"} priority: model spend has reached ${percent(t)}% of its budget`,
       happened: [`${spentOf(spentUsd, budgetUsd)} spent at list price, ${period}`, ...leftOut],
