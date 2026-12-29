@@ -338,3 +338,23 @@ test("the login does not show the last person's email address", async ({ page })
   await expect(google(page)).toBeVisible();
   await expect(page.getByLabel("Email address")).toHaveValue("");
 });
+
+test("a schedule question is answered in the chat, with its page open behind", async ({ page }) => {
+  await mockApi(page, { noAgeAttestation: true });
+  const asked = await analyst(page, { left: 3 });
+  await launchApp(page);
+  await ask(page, "Which NFL games are next?");
+  await expect(page.getByText("Answer to Which NFL games are next?.")).toBeVisible();
+  await expect(page.getByTestId("ask-mantua-panel")).toBeVisible();
+  await expect(notice(page)).toHaveText("You have 2 guest questions remaining.");
+  expect(asked.map((a) => a.message)).toEqual(["Which NFL games are next?"]);
+  // Asked again with the conversation open: one more answer, in the same thread.
+  await ask(page, "What NBA games are on tonight?");
+  await expect(page.getByText("Answer to What NBA games are on tonight?.")).toBeVisible();
+  await expect(page.getByText("Answer to Which NFL games are next?.")).toBeVisible();
+  expect(asked).toHaveLength(2);
+  // An order still only opens the page, and spends nothing.
+  await ask(page, "show nfl games");
+  await expect(page.getByTestId("ask-mantua-panel")).toBeHidden();
+  expect(asked).toHaveLength(2);
+});

@@ -234,7 +234,7 @@ test("a command that names a page goes there and gets the panel out of the way",
   await mockApi(page);
   await launchApp(page);
   const input = await openAsk(page);
-  await input.fill("What can I trade this week?");
+  await input.fill("Show me the NFL markets this week");
   await input.press("Enter");
   await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();
   await expect(page.getByTestId("ask-mantua-panel")).toBeHidden();

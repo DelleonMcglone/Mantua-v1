@@ -30,7 +30,7 @@ import { SignInFlow } from "@/features/eligibility/SignInFlow.tsx";
 import { browserStorage, dropDeclaration } from "@/features/eligibility/pending-attestation.ts";
 import { useEligibility } from "@/features/eligibility/use-eligibility.ts";
 import { authView } from "@/lib/auth-view.ts";
-import { continuesAnalystThread } from "@/lib/command-route.ts";
+import { answersWhileBrowsing, continuesAnalystThread } from "@/lib/command-route.ts";
 import { useAccountEnd } from "@/features/auth/use-account-end.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
@@ -655,6 +655,13 @@ export default function App() {
     // analyst is in front is appended to it, never routed anew.
     if (continuesAnalystThread(ask.view, intent)) {
       say("analyze", text);
+      return;
+    }
+    // A schedule question is answered here, with its page opened behind.
+    // The agent's conversation keeps its own questions.
+    if (intent && ask.view !== "agent" && answersWhileBrowsing(text, intent)) {
+      go(intentToRoute(intent));
+      openAssistant("analyze", text);
       return;
     }
     if (!authenticated) {
