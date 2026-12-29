@@ -4319,3 +4319,5 @@ The founder specified removing the landing page, letting visitors ask the home c
 7. An account under an eligibility review cannot delete itself, because that would lift the block. It has to ask by email. So does someone whose agent wallet an institution controls.
 
 **Not decided:** which laws Mantua designs to, and so the response deadlines and any minimum period for keeping records. No legal review of this deletion policy is on file.
+
+**No notice to existing users (founder, 2026-12-29).** The Privacy Policy that took effect with this change promises additional notice of material changes. The founder judged this change not material, so existing users were not notified and no notice was built. This is the founder's judgment, not legal advice; whether the change is material stays on the counsel checklist in `docs/legal/PRIVACY-POLICY-DRAFT.md`.
