@@ -16,7 +16,8 @@ export function CollectionSections() {
           or sign in, our authentication provider processes an identifier you choose — typically an
           email address or a social login — and returns a wallet address to us. If you contact
           support or sign up for updates, we receive whatever you include in that message. When you
-          accept our Terms, we record which version you accepted and when.
+          accept our Terms, we record which version you accepted and when. You can ask up to three
+          questions without an account. We count them with a cookie and do not store them.
         </p>
         <p>
           <strong className="text-text">Blockchain and activity information.</strong> We record the

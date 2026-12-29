@@ -4303,3 +4303,19 @@ The founder specified removing the landing page, letting visitors ask the home c
 **Not granted:** any change to trading, risk or forecasting, phase 5 enforcement of eligibility on trade routes, or any data right. No source is cleared to be sent to Anthropic, and guest questions send the same data the chats already do.
 
 **Frozen paths.** None changed. The old limiter stays unused in `server/src/middleware/rate-limit.ts` until the external review freeze ends.
+
+## D-202 — User data deletion: what goes, what stays (founder's instruction, 2026-12-29)
+
+**Decision.** The founder instructed: scope and implement the D-191 deletion requirement, with authenticated requests, associated account and conversation data, retention exceptions and tests, preserving legally required records, and have it reviewed before merging. Design: `docs/strategy/data-model-ownership/user-data-deletion-design.md`. The table by table list is `server/src/lib/account-deletion/coverage.ts`, and a test fails when a table is missing from it.
+
+**Defaults chosen in the build, for the founder and counsel to confirm:**
+
+1. Trade, transaction and position records are kept under the wallet address, without the login or email address. So are the daily spending totals, forecasts and an institution's custody records.
+2. The wait is 14 days, and the person can cancel during it.
+3. The text of support tickets is removed. The ticket itself stays, without the person.
+4. IP address, browser type and free text are removed from the audit log on deletion. There is still no fixed period for everyone else.
+5. The age confirmation and Terms acceptances are deleted with the account.
+6. Deletion does not start while the login's own wallet or the agent's wallet holds more than 10 cents, an open position or money in an unfinished agent job, or cannot be read. Deleting the login ends access to both. The wallets are read on Arc only: an agent wallet on another network stops the deletion, and the person is told to withdraw from every network they used.
+7. An account under an eligibility review cannot delete itself, because that would lift the block. It has to ask by email. So does someone whose agent wallet an institution controls.
+
+**Not decided:** which laws Mantua designs to, and so the response deadlines and any minimum period for keeping records. No legal review of this deletion policy is on file.

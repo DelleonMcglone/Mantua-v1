@@ -3,6 +3,7 @@ import { ArrowLeft, Bot, Globe, LogOut } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { NotificationSettings } from "@/features/notifications/NotificationSettings.tsx";
+import { DeleteAccountSection } from "@/features/account/DeleteAccountSection.tsx";
 import { useAgentPortfolio } from "@/features/agent/use-agent-portfolio.ts";
 import type { TokenSymbol } from "@/lib/tokens.ts";
 import { AgentStatusStrip } from "./AgentStatusStrip.tsx";
@@ -127,6 +128,7 @@ export function MobileProfile({
           <Button variant="ghost" size="sm" className="mt-4 h-11 w-full" onClick={onLogout}>
             <LogOut className="mr-1.5 h-3.5 w-3.5" /> Log out
           </Button>
+          <DeleteAccountSection />
         </TabsContent>
       </Tabs>
     </div>

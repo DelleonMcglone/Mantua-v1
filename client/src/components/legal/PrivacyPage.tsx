@@ -1,4 +1,4 @@
-import { LegalPage, Section, ContactEmailLink } from "./LegalPage.tsx";
+import { LegalPage, PRIVACY_EFFECTIVE_DATE, Section, ContactEmailLink } from "./LegalPage.tsx";
 import { CollectionSections } from "./PrivacyCollectionSections.tsx";
 import { SharingAndRetentionSections } from "./PrivacySharingSections.tsx";
 
@@ -22,6 +22,7 @@ export function PrivacyPage({ onBack, onLaunch }: Props) {
   return (
     <LegalPage
       title="Privacy Policy"
+      effective={PRIVACY_EFFECTIVE_DATE}
       onBack={onBack}
       onLaunch={onLaunch}
       intro={
@@ -57,12 +58,13 @@ export function PrivacyPage({ onBack, onLaunch }: Props) {
         </p>
         <p>
           One limit is absolute: on-chain transactions and the wallet address itself are public
-          blockchain data. Deleting your account removes the server-side records that link that
-          address to a Mantua user — it cannot remove anything from the chain.
+          blockchain data. Deleting your account removes your login and the records that link that
+          address to you. It cannot remove anything from the chain.
         </p>
         <p>
-          To make a request, email us at <ContactEmailLink />. We may need to verify your identity
-          before we act. We will not discriminate against you for exercising these rights.
+          You can delete your account yourself from your profile. For any other request, email us at{" "}
+          <ContactEmailLink />. We may need to verify your identity before we act. We will not
+          discriminate against you for exercising these rights.
         </p>
       </Section>
 

@@ -666,6 +666,13 @@
       "when": 1799884800000,
       "tag": "0094_guest_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1799971200000,
+      "tag": "0095_account_deletion",
+      "breakpoints": true
     }
   ]
 }

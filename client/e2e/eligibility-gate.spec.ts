@@ -50,7 +50,7 @@ test("a new account confirms its age and the Terms before the app", async ({ pag
       ageThreshold: 18,
       attestationVersion: "2026-12-23",
       termsVersion: "2026-10-02",
-      privacyVersion: "2026-10-02",
+      privacyVersion: "2026-12-29",
     },
   ]);
 });

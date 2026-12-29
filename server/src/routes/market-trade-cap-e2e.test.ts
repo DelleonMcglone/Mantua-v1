@@ -630,6 +630,8 @@ void describe("P-1 — who may return daily cap headroom", () => {
   void it("only spending-cap.ts writes the ledger; the rest of these read it", () => {
     assert.deepEqual(filesNaming(/dailyWalletSpend|daily_wallet_spend/), [
       "db/schema/safety.ts",
+      // Names the table to say that deleting an account leaves it alone; no query.
+      "lib/account-deletion/coverage.ts",
       "lib/custody/custody-reports.ts",
       "lib/custody/custody-statement-rows.ts",
       "lib/custody/custody-store.ts",

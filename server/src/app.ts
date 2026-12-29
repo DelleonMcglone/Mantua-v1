@@ -28,6 +28,7 @@ import { pushRouter } from "./routes/push.ts";
 import { notificationsRouter } from "./routes/notifications.ts";
 import { marketDiscoverRouter } from "./routes/market-discover.ts";
 import { legalRouter } from "./routes/legal.ts";
+import { accountDeletionRouter } from "./routes/account-deletion.ts";
 import { eligibilityRouter } from "./routes/eligibility.ts";
 import { opsEligibilityRouter } from "./routes/ops-eligibility.ts";
 import { marketRedeemRouter } from "./routes/market-redeem.ts";
@@ -38,6 +39,7 @@ import { combosRouter } from "./routes/combos.ts";
 import { combosTradeRouter } from "./routes/combos-trade.ts";
 import { cronCombosRouter } from "./routes/cron-combos.ts";
 import { cronPaperLoopRouter } from "./routes/cron-paper-loop.ts";
+import { cronAccountDeletionsRouter } from "./routes/cron-account-deletions.ts";
 import { cronDailySummaryRouter } from "./routes/cron-daily-summary.ts";
 import { opsInstitutionsRouter } from "./routes/ops-institutions.ts";
 import { opsInstitutionsManageRouter } from "./routes/ops-institutions-manage.ts";
@@ -164,6 +166,7 @@ app.use(legalRouter);
 // policy and the eligibility read. Nothing on the trading paths calls the
 // eligibility service yet.
 app.use(eligibilityRouter);
+app.use(accountDeletionRouter);
 app.use(opsEligibilityRouter);
 app.use(cspReportRouter);
 app.use(waitlistRouter);
@@ -184,6 +187,7 @@ app.use(combosTradeRouter);
 app.use(cronCombosRouter);
 app.use(cronPaperLoopRouter);
 app.use(cronDailySummaryRouter);
+app.use(cronAccountDeletionsRouter);
 // Task 074 (Phase 18) — the institutional tier.
 app.use(opsInstitutionsRouter);
 app.use(opsInstitutionsManageRouter);
