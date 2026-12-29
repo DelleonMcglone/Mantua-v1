@@ -116,7 +116,8 @@ The Service uses:
 - **The question thread**, in the browser until the tab is closed, sign-out or
   clearing. It is sent with the next question.
 - **Local storage** for the theme, the order of games, a dismissed install
-  prompt and trades that are still confirming.
+  prompt, trades that are still confirming, and that an account on this
+  browser has confirmed its age.
 - **No third-party advertising cookies, analytics pixels, or session
   replay tools.**
 

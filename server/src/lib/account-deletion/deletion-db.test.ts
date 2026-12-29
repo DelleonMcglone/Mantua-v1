@@ -717,7 +717,8 @@ void describe(
           [{ [dead]: 5n }, 0],
         ] as const)
           assert.equal((await read(held)).openPositions, count, Object.keys(held).join());
-        assert.equal((await read({}, "funded")).openJobs, 1);
+        for (const job of ["funded", "expired"])
+          assert.equal((await read({}, job)).openJobs, 1, job);
         await assert.rejects(read({ [live]: new Error("rpc") }));
       } finally {
         await c.query("SET session_replication_role = replica");

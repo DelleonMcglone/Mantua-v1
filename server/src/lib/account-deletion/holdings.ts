@@ -142,8 +142,8 @@ async function openCombos(db: DB, wallets: readonly string[]): Promise<number> {
   return rows.length;
 }
 
-/** A job is marked expired by the call that refunds it; one merely overdue still reads funded. */
-const JOB_OVER = new Set<string | undefined>(["completed", "rejected", "expired"]);
+/** An expired job is not on the list: nothing here proves its refund was paid. */
+const JOB_OVER = new Set<string | undefined>(["completed", "rejected"]);
 
 /** Agent jobs these wallets paid into whose money can still come back. */
 async function openJobs(db: DB, wallets: readonly string[], reads: ChainReads): Promise<number> {
