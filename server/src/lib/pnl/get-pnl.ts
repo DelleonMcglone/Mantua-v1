@@ -19,7 +19,7 @@ import type { AccountType } from "../ledger/types.ts";
 import { accountPnl } from "./account-pnl.ts";
 import { dollarView } from "./dollars.ts";
 import { groupBy, type GroupKey } from "./group.ts";
-import { accountInputs, lotMethodAt } from "./inputs-read.ts";
+import { accountInputs, lotMethodAt, pnlReads, type PnlReads } from "./inputs-read.ts";
 import { labelRows } from "./labels-read.ts";
 import { periodAt, type PeriodKind } from "./periods.ts";
 import { periodPnl } from "./tie-out.ts";
@@ -33,6 +33,7 @@ import { accountView } from "./view.ts";
  * @param asOf unix ms
  * @param mark which mark the headline unrealized figure uses; the tie-out always uses exit marks
  * @param now when this is produced: the lot method in force now applies to all history
+ * @param reads the run's reads, when it asks for more than this
  */
 export async function getPnl(
   db: DB,
@@ -42,11 +43,12 @@ export async function getPnl(
   asOf: number,
   mark: "exit" | "mid" = "exit",
   now: number = Date.now(),
+  reads: PnlReads = pnlReads(db, type),
 ) {
   const method = lotMethodAt(now);
   const p = periodAt(period, asOf);
-  const end = await accountInputs(db, type, p.end, method);
-  const start = await accountInputs(db, type, p.start, method);
+  const end = await reads.inputs(p.end, method);
+  const start = await reads.inputs(p.start, method);
   const o = {
     rates: await ratesOf(db),
     treatAsUsd: portfolioSettingsAt(readPortfolioSettings(), now)?.treatAsUsd ?? [],

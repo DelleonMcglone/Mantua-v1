@@ -9,12 +9,11 @@
  */
 
 import type { DB } from "../../db/client.ts";
-import { ledgerAt } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { accountPnl, type AccountPnl } from "./account-pnl.ts";
 import type { PeriodRow } from "./csv.ts";
 import { micro, num, ZERO, type Micro } from "./dec.ts";
-import { accountInputs, lotMethodAt } from "./inputs-read.ts";
+import { lotMethodAt, pnlReads, type PnlReads } from "./inputs-read.ts";
 import { effective } from "./lots.ts";
 import { periodsBetween, type PeriodKind } from "./periods.ts";
 import { simpleReturn, timeWeightedReturn } from "./returns.ts";
@@ -44,6 +43,7 @@ const FLOW = ["deposit", "withdrawal", "transfer", "adjustment"];
  * @param kind day, NFL week or season
  * @param asOf unix ms
  * @param now when this is produced (the lot method in force now applies to all history)
+ * @param reads the run's reads, when it asks for more than this
  */
 export async function pnlSeries(
   db: DB,
@@ -51,9 +51,10 @@ export async function pnlSeries(
   kind: PeriodKind,
   asOf: number,
   now: number = Date.now(),
+  reads: PnlReads = pnlReads(db, type),
 ) {
   const method = lotMethodAt(now);
-  const l = await ledgerAt(db, type, asOf);
+  const l = await reads.ledger(asOf);
   const all = [...l.events.values()].flat().filter((e) => e.venueTime <= asOf);
   const first = Math.min(...all.map((e) => e.venueTime));
   if (all.length === 0)
@@ -72,7 +73,7 @@ export async function pnlSeries(
   const at = async (t: number): Promise<AccountPnl[]> => {
     const known = states.get(t);
     if (known) return known;
-    const i = await accountInputs(db, type, t, method);
+    const i = await reads.inputs(t, method);
     const s = i.inputs.map(accountPnl);
     archived.set(t, i.archived);
     states.set(t, s);

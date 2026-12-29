@@ -11,7 +11,7 @@
  */
 
 import type { DB } from "../../db/client.ts";
-import { readOnce } from "../venue-data/read-once.ts";
+import { MINUTE, venueMeasure, WEEK_MEASURE_REUSE_MS } from "../venue-data/read-once.ts";
 import type { Reliability } from "./label.ts";
 import { LOOKBACK_MS, sizedTops, tradesOf } from "./read.ts";
 import { bucketOf, type Bucket } from "../uncertainty/price.ts";
@@ -44,7 +44,7 @@ export interface VenueReliability extends LevelReliability {
   byLevel: Record<Bucket, LevelReliability>;
 }
 /** In-flight and settled reads: parallel tool calls at one as_of share one read. */
-const cache = new Map<string, Promise<VenueReliability>>();
+const measures = venueMeasure<VenueReliability>(MINUTE, WEEK_MEASURE_REUSE_MS);
 const LEVELS: readonly Bucket[] = ["tight", "medium", "wide"];
 const levelOf = (s: SizedTop): Bucket =>
   bucketOf(s.bid === null || s.bid === undefined || s.ask === null ? null : s.ask - s.bid);
@@ -92,8 +92,7 @@ function measure(asOf: number, only?: EventFilter) {
  * @returns the venue's pooled measures and the same by liquidity level
  */
 export function venueReliability(db: DB, venue: string, asOf: number): Promise<VenueReliability> {
-  const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
-  return readOnce(cache, key, () => measureVenue(db, venue, asOf));
+  return measures.at(venue, asOf, () => measureVenue(db, venue, asOf));
 }
 
 async function measureVenue(db: DB, venue: string, asOf: number): Promise<VenueReliability> {

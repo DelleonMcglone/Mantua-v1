@@ -76,7 +76,7 @@ export async function readSources(db: DB, i: PreviewInput, now: number, settings
     now,
   );
   const check = tools && pf.ok && size > 0 ? tools.checkAt(o, pf.state, size) : null;
-  const pre = await preTradeFor(db, i, size, limitPrice, o.venue, now);
+  const pre = await preTradeFor(db, i, size, limitPrice, o.venue, now, risk);
   const thesis = await latestThesis(db, i.contractId, "yes");
   const a = d.assessment;
   const f = d.facts;

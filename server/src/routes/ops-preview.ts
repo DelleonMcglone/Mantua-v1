@@ -10,6 +10,7 @@ import { confirmPaperOrder } from "../lib/preview/confirm.ts";
 import { abandonPreview, createPreview, refreshPreview } from "../lib/preview/create.ts";
 import { currentOf } from "../lib/preview/current-read.ts";
 import { validity } from "../lib/preview/freeze.ts";
+import { measureVenueOf } from "../lib/preview/measure-venue.ts";
 import { recordChange } from "../lib/preview/portfolio-change-activity.ts";
 import { portfolioChangeOf, type SentPreview } from "../lib/preview/portfolio-change.ts";
 import { recordRouting } from "../lib/preview/routing-activity.ts";
@@ -101,6 +102,8 @@ opsPreviewRouter.post("/api/ops/preview", requireOpsAuth, async (req: Request, r
   if (!b) return;
   try {
     res.setHeader("Cache-Control", "no-store");
+    // before the preview's moment, so that its 60 seconds and its prices start after the slow reads
+    await measureVenueOf(db, b.contractId);
     res.status(201).json(sent(await createPreview(db, { ...b, side: "yes" }, Date.now())));
   } catch (e) {
     fail(res, e);
@@ -178,6 +181,8 @@ opsPreviewRouter.post(
     if (!b) return;
     try {
       const edits = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined));
+      const old = await getPreview(db, id(req));
+      if (old) await measureVenueOf(db, old.preview.input.contractId);
       const now = Date.now();
       const p = await refreshPreview(db, id(req), edits, now);
       // Task 033: the decision that made the old preview follows the new one
