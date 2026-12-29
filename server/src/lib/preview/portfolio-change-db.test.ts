@@ -38,6 +38,7 @@ const { NOT_SIMULATED_NOTE, paperChangeReport } =
   await import("../portfolio-intel/change-report.ts");
 const { NO_SIGNAL_REASON } = await import("../portfolio-intel/optimizer.ts");
 const { abandonPreview } = await import("./create.ts");
+const { forgetTopSeries } = await import("../uncertainty/read.ts");
 const { testWipe } = await import("../test-wipe.ts");
 const { dbPoolSnapshot } = await import("../../db/client.ts");
 const { monitorAlerts } = await import("../../db/schema/event-alerts.ts");
@@ -216,6 +217,37 @@ void describe(
       lock?.release();
       await pool.end();
       await (db as unknown as { $client: pgTypes.Pool }).$client.end();
+    });
+
+    void it("a preview's 60 seconds start after the venue's week is measured, however long that takes", async () => {
+      setSwitch(undefined);
+      const client = (db as unknown as { $client: pgTypes.Pool }).$client;
+      const query = client.query.bind(client) as (...a: unknown[]) => unknown;
+      const SLOW = 38_000;
+      let started = T;
+      const slow = mock.method(client, "query", (...a: unknown[]) => {
+        const q = a[0] as string | { text?: string };
+        const text = typeof q === "string" ? q : (q.text ?? "");
+        // the first read of the week of best prices takes 38 seconds
+        if (text.includes('"venue_top_of_book"') && Date.now() === started) freeze(started + SLOW);
+        return query(...a);
+      });
+      try {
+        forgetTopSeries();
+        const p = await create();
+        assert.equal(p.createdAt, T + SLOW);
+        assert.equal(p.expiresAt, T + SLOW + 60_000);
+        started = T + SLOW;
+        forgetTopSeries();
+        const r = await call(`/${p.id}/refresh`, { size: 8 });
+        assert.equal(r.status, 201);
+        assert.equal(r.body["createdAt"], T + 2 * SLOW);
+        assert.equal(r.body["expiresAt"], T + 2 * SLOW + 60_000);
+      } finally {
+        slow.mock.restore();
+        forgetTopSeries();
+        freeze(T);
+      }
     });
 
     void it("off: create, refresh and read send the recorded preview and nothing more", async () => {

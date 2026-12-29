@@ -27,7 +27,7 @@ import { bucketOf } from "../uncertainty/price.ts";
 import { bookProbsAt } from "../uncertainty/read.ts";
 import type { ScenarioContext } from "./apply.ts";
 import { runScenario, type Scenario } from "./engine.ts";
-import { readOnce } from "../venue-data/read-once.ts";
+import { venueMeasure } from "../venue-data/read-once.ts";
 import { validateOverrides } from "./schema.ts";
 import { standardScenarios, type StandardExtras } from "./standard.ts";
 import { scenarioTable } from "./table.ts";
@@ -73,18 +73,18 @@ export async function scenarioContext(
 
 type Accuracy = ReturnType<typeof accuracyReport>;
 /** In-flight and settled reads: parallel calls in one hour share one read. */
-const accuracyCache = new Map<string, Promise<Accuracy>>();
+const HOUR = 3_600_000;
+const accuracies = venueMeasure<Accuracy>(HOUR, HOUR, 64);
 /**
- * Task 016's accuracy comparison for a venue over the last week, read once
- * per venue and hour, a batch of contracts' books at a time.
+ * Task 016's accuracy comparison for a venue over the last week, read at
+ * most once an hour per venue, a batch of contracts' books at a time.
  */
-function venueAccuracy(db: DB, venue: string, asOf: number): Promise<Accuracy> {
-  const key = `${venue}:${String(Math.floor(asOf / 3_600_000))}`;
+export function venueAccuracy(db: DB, venue: string, asOf: number): Promise<Accuracy> {
   const read = () =>
     storedAccuracyRows(db, venue, asOf - WEEK, asOf, FILL_HORIZON_MS, () => null, [100]).then(
       accuracyReport,
     );
-  return readOnce(accuracyCache, key, read, 64);
+  return accuracies.at(venue, asOf, read);
 }
 
 /** The measured extras of the standard set: the recent spread high and Task 016's cost error for this book. */

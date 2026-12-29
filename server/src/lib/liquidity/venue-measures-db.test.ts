@@ -6,13 +6,15 @@ import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
 import { venueTopOfBook, venueTrades } from "../../db/schema/venue-data-books.ts";
+import { makerFillProbability } from "../costs/fill-prob.ts";
 import { bucketOf, priceRisk } from "../uncertainty/price.ts";
 import {
   contractsWithTops,
   forgetTopSeries,
+  makerFillAt,
   priceRiskAt,
+  readTopSeries,
   TOPS_BATCH,
-  topSeriesAt,
 } from "../uncertainty/read.ts";
 import { LOOKBACK_MS, sizedTops, tradesOf } from "./read.ts";
 import { MIN_EVENTS, venueReliability } from "./reliability-read.ts";
@@ -89,9 +91,14 @@ void describe(
     void it("the price risk is the same as over one read of everything", async () => {
       const ids = await contractsWithTops(db, VENUE, NOW - LOOKBACK_MS, NOW);
       assert.ok(ids.length > TOPS_BATCH * 2);
-      const whole = priceRisk(await topSeriesAt(db, VENUE, NOW));
+      const series = await readTopSeries(db, VENUE, NOW);
+      const whole = priceRisk(series);
       assert.ok(whole.tight.pairs > 0 && whole.medium.pairs > 0 && whole.wide.pairs > 0);
       assert.deepEqual(await priceRiskAt(db, VENUE, NOW), whole);
+      const fill = makerFillProbability(series);
+      assert.ok(fill.pairs > 0 && fill.probability > 0);
+      assert.deepEqual(await makerFillAt(db, VENUE, NOW), fill);
+      assert.deepEqual(await makerFillAt(db, "no-such-venue", NOW), { probability: 0, pairs: 0 });
       assert.equal(await priceRiskAt(db, "no-such-venue", NOW), null);
     });
 
