@@ -23,7 +23,6 @@ import {
   PrivacyPage,
   ProfilePage,
   TermsPage,
-  LandingPage,
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
 import { EligibilityGate } from "@/features/eligibility/EligibilityGate.tsx";
@@ -83,14 +82,7 @@ import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
 import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
 import { FLOW_PATH, isFlowPath } from "./features/flow/flow-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
-import {
-  betaGate,
-  isLoginPath,
-  isWaitlistPath,
-  markBeenIn,
-  readBeenIn,
-} from "./features/landing/landing-core.ts";
-import { useBetaAccess } from "./features/landing/use-beta-access.ts";
+import { isLoginPath, isWaitlistPath } from "./lib/entry-paths.ts";
 import { PublicPagePanel } from "./features/reputation/PublicPagePanel.tsx";
 import { SupportPanel } from "./features/support/SupportPanel.tsx";
 import { PanelLoading } from "./components/shell/PanelLoading.tsx";
@@ -235,7 +227,7 @@ export default function App() {
     const first = ((): Route => {
       const handle = agentHandleFromPath(window.location.pathname);
       if (handle) return { kind: "agent-public", handle };
-      // The old landing URL opens home (behind the private-beta gate).
+      // The old landing URL opens home.
       if (isWaitlistPath(window.location.pathname)) return { kind: "home" };
       if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
       if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
@@ -284,16 +276,6 @@ export default function App() {
       window.history.replaceState(null, "", clean);
     }
   }, []);
-  // Private-beta front door (owner, 2026-11-26): every in-app route shows
-  // the landing page until this browser has entered the access code.
-  const beta = useBetaAccess();
-  // PR #159 (owner, 2026-12-01): once this browser has been signed in this
-  // session, signing out keeps it on the home page (its header has Log in)
-  // instead of returning it to the access-code landing page.
-  useEffect(() => {
-    if (authenticated) markBeenIn();
-  }, [authenticated]);
-  const beenIn = readBeenIn();
   // Nothing an account left behind waits for the next person here: a queued
   // question, or a confirmation that was never recorded.
   useAccountEnd(authenticated ? (user?.id ?? null) : null, () => {
@@ -302,7 +284,7 @@ export default function App() {
     dropDeclaration(browserStorage("sessionStorage"));
   });
 
-  // `/login` opens the login modal — after the access code, when needed.
+  // `/login` opens the sign-in over the home page.
   const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
   // Any surface can request the login modal without prop-drilling —
@@ -572,35 +554,6 @@ export default function App() {
     );
   }
 
-  // The private-beta front door. Everything below — home, markets, the
-  // agent, the profile, the login modal — waits for the access code; the
-  // route itself is kept, so a deep link opens where it was headed once
-  // the code is in. The pages above (operator pages, an agent's public
-  // record, calibration) and docs / legal are never held.
-  const gate = betaGate({ access: beta.access, authenticated, routeKind: route.kind, beenIn });
-  if (gate === "checking") {
-    return (
-      <main className="min-h-screen bg-bg text-text flex items-center justify-center">
-        <p className="text-sm text-text-dim">Loading…</p>
-      </main>
-    );
-  }
-  if (gate === "landing") {
-    return (
-      <Suspense fallback={null}>
-        <LandingPage
-          onSubmitCode={beta.submit}
-          onOpenDocs={() => {
-            setRoute({ kind: "docs" });
-          }}
-          onOpenLegal={(doc) => {
-            setRoute({ kind: "legal", doc });
-          }}
-        />
-      </Suspense>
-    );
-  }
-
   if (route.kind === "docs") {
     return (
       <DocsPage
@@ -642,8 +595,6 @@ export default function App() {
   const ask = authenticated ? askStored : withoutAgent(askStored);
 
   const handleDisconnect = () => {
-    // Signing out keeps the user on the home page, not the landing page.
-    markBeenIn();
     setAsk(withoutAgent);
     void logout();
   };

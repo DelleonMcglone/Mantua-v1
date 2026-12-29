@@ -39,9 +39,6 @@ export interface MockOptions {
   eligibilityDown?: boolean;
   /** The Chiefs game is in progress: live score, plays, in-game prices. */
   liveGame?: boolean;
-  /** This browser has NOT entered the private-beta access code (the
-   *  landing page's gate). Off by default: every other spec starts in. */
-  noBetaAccess?: boolean;
   /** A first visit: the one-time Ask Mantua introduction has not been
    *  seen. Off by default, so it sits over no other spec's page. */
   askIntro?: boolean;
@@ -201,7 +198,6 @@ export async function mockApi(
   await page.route("**/api/usage", (route) => route.fulfill({ status: 204, body: "" }));
   await page.route("**/api/analyze/allowance", (route) => json(route, { limit: 3, remaining: 3 }));
   await page.route("**/api/status", (route) => json(route, status(opts.paused)));
-  await page.route("**/api/beta-access", (route) => json(route, { granted: !opts.noBetaAccess }));
   await page.route("**/api/stream/live**", (route) => route.abort());
   await page.route("**/api/sports/slate**", (route) => {
     // A league named in the request that is not NFL is a schedule league.

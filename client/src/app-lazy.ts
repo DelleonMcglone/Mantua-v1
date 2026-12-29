@@ -68,9 +68,6 @@ export const MarketIntegrityPage = lazy(() =>
     default: m.MarketIntegrityPage,
   })),
 );
-export const LandingPage = lazy(() =>
-  import("./features/landing/LandingPage.tsx").then((m) => ({ default: m.LandingPage })),
-);
 
 // Task 032 — the analytics assistant at `/ops/assistant`.
 export const AssistantPage = lazy(() =>
