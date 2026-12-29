@@ -24,6 +24,9 @@ import {
  * open from it, and the gate is waiting on the way back.
  *
  * It asks for no date of birth, name or document.
+ *
+ * A visitor who has not signed in meets the same dialog first (`visitor`,
+ * from `SignInFlow.tsx`). They can close it and go on browsing.
  */
 export function EligibilityGate({
   gate,
@@ -34,6 +37,7 @@ export function EligibilityGate({
   onUnderage,
   onRetry,
   onSignOut,
+  visitor,
 }: {
   gate: GateState;
   ageThreshold: number;
@@ -41,8 +45,10 @@ export function EligibilityGate({
   error: string | null;
   onConfirm: () => void;
   onUnderage: () => void;
-  onRetry: () => void;
-  onSignOut: () => void;
+  onRetry?: () => void;
+  onSignOut?: () => void;
+  /** Set before sign-in: there is no session to end, and the dialog can be closed. */
+  visitor?: { onClose: () => void; onHaveAccount: () => void };
 }) {
   const [age, setAge] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -52,11 +58,16 @@ export function EligibilityGate({
     window.dispatchEvent(new CustomEvent("mantua:open-legal", { detail: doc }));
   };
   const stay = (e: Event) => {
-    e.preventDefault();
+    if (!visitor) e.preventDefault();
   };
 
   return (
-    <DialogPrimitive.Root open>
+    <DialogPrimitive.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) visitor?.onClose();
+      }}
+    >
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
@@ -144,10 +155,25 @@ export function EligibilityGate({
                 >
                   I am under {String(ageThreshold)}
                 </button>
-                <button type="button" className="underline cursor-pointer" onClick={onSignOut}>
-                  Sign out
+                <button
+                  type="button"
+                  className="underline cursor-pointer"
+                  onClick={visitor ? visitor.onHaveAccount : onSignOut}
+                >
+                  {visitor ? "I already have an account" : "Sign out"}
                 </button>
               </div>
+              {visitor && (
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className="mt-3 w-full"
+                  data-testid="eligibility-not-now"
+                  onClick={visitor.onClose}
+                >
+                  Not now, keep browsing
+                </Button>
+              )}
             </>
           )}
           {gate === "blocked" && (
@@ -163,8 +189,13 @@ export function EligibilityGate({
                 </a>{" "}
                 and we will review it.
               </p>
-              <Button variant="ghost" size="lg" className="mt-5 w-full" onClick={onSignOut}>
-                Sign out
+              <Button
+                variant="ghost"
+                size="lg"
+                className="mt-5 w-full"
+                onClick={visitor ? visitor.onClose : onSignOut}
+              >
+                {visitor ? "Keep browsing" : "Sign out"}
               </Button>
             </>
           )}

@@ -15,7 +15,9 @@ import { defineConfig, devices } from "@playwright/test";
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 const violations = path.resolve(import.meta.dirname, "test-results/csp-violations.log");
 mkdirSync(path.dirname(violations), { recursive: true });
-writeFileSync(violations, "");
+// Every worker loads this file too, one more after each failed test. Only the
+// run itself starts the log afresh, or what was reported so far is lost.
+if (process.env.TEST_WORKER_INDEX === undefined) writeFileSync(violations, "");
 process.env.CSP_VIOLATIONS_FILE = violations;
 
 export default defineConfig({

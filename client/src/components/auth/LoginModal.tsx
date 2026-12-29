@@ -37,9 +37,11 @@ const WALLETS = [
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** The visitor closed the login, rather than going on to a wallet or signing in. */
+  onDismiss: () => void;
 }
 
-export function LoginModal({ open, onClose }: Props) {
+export function LoginModal({ open, onClose, onDismiss }: Props) {
   const { authenticated, login } = usePrivy();
   const { initOAuth, loading: oauthLoading } = useLoginWithOAuth();
   const { sendCode, loginWithCode } = useLoginWithEmail();
@@ -82,7 +84,11 @@ export function LoginModal({ open, onClose }: Props) {
     setError(null);
     try {
       await loginWithCode({ code: code.trim() });
-      // authenticated effect closes the modal
+      // The authenticated effect closes the modal. It stays mounted, so the
+      // next person must not find this address in it.
+      setStep("start");
+      setEmail("");
+      setCode("");
     } catch {
       setError("That code didn't match. Re-enter it or resend.");
     } finally {
@@ -101,7 +107,7 @@ export function LoginModal({ open, onClose }: Props) {
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) onClose();
+        if (!o) onDismiss();
       }}
     >
       <DialogContent className="max-w-sm" aria-describedby={undefined}>

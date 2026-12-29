@@ -1,9 +1,13 @@
 /**
  * Keeps the Analyze & Research thread for the life of the browser tab
- * (owner, 2026-12-13): a visitor who uses the three free questions and then
+ * (owner, 2026-12-13): a visitor who uses their three questions and then
  * signs in must come back to the same conversation, not an empty panel.
  * Signing in can reload the page or remount the panel, and the thread used
  * to live only in the panel's state.
+ *
+ * The stored thread names its owner: an account, or null for a visitor who
+ * has not signed in. A visitor's thread goes to the account they sign in
+ * with; an account's is shown to that account only (D-201).
  *
  * Session storage, so a new tab or a new visit starts fresh, as before.
  * Pure apart from the storage it is handed.
@@ -45,17 +49,30 @@ function settle(turn: Turn): Turn {
   return turn.needsLogin || turn.failed ? settled : { ...settled, failed: INTERRUPTED };
 }
 
+/** The account a thread belongs to; null for a visitor who has not signed in. */
+export type ThreadOwner = string | null;
+
+/** @returns whether a thread kept for `from` may be shown to `to` */
+export function mayContinue(from: ThreadOwner, to: ThreadOwner): boolean {
+  return from === null || from === to;
+}
+
 /**
  * @param storage where the thread is kept
+ * @param owner who is reading it
  * @returns the stored thread, oldest turn first; empty when there is none or it cannot be read
  */
-export function loadThread(storage: ThreadStorage): Turn[] {
+export function loadThread(storage: ThreadStorage, owner: ThreadOwner): Turn[] {
   try {
     const raw = storage.getItem(THREAD_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every(isTurn)) return [];
-    return parsed.map(settle);
+    if (typeof parsed !== "object" || parsed === null) return [];
+    const { owner: from, turns } = parsed as { owner?: unknown; turns?: unknown };
+    if (from !== null && typeof from !== "string") return [];
+    if (!mayContinue(from, owner)) return [];
+    if (!Array.isArray(turns) || !turns.every(isTurn)) return [];
+    return turns.map(settle);
   } catch {
     return [];
   }
@@ -66,21 +83,26 @@ export function loadThread(storage: ThreadStorage): Turn[] {
  * read is too large to store, the text is stored without it.
  *
  * @param storage where the thread is kept
+ * @param owner whose thread it is
  * @param turns the thread
  */
-export function saveThread(storage: ThreadStorage, turns: readonly Turn[]): void {
+export function saveThread(
+  storage: ThreadStorage,
+  owner: ThreadOwner,
+  turns: readonly Turn[],
+): void {
   try {
     if (turns.length === 0) {
       storage.removeItem(THREAD_STORAGE_KEY);
       return;
     }
     try {
-      storage.setItem(THREAD_STORAGE_KEY, JSON.stringify(turns));
+      storage.setItem(THREAD_STORAGE_KEY, JSON.stringify({ owner, turns }));
     } catch {
       const light = turns.map((t) =>
         t.role === "chat" ? { ...t, steps: t.steps.map(({ data: _data, ...rest }) => rest) } : t,
       );
-      storage.setItem(THREAD_STORAGE_KEY, JSON.stringify(light));
+      storage.setItem(THREAD_STORAGE_KEY, JSON.stringify({ owner, turns: light }));
     }
   } catch {
     // Storage unavailable or still too large: the thread lives in memory only.

@@ -413,7 +413,7 @@ export async function openAgentChat(page: Page): Promise<void> {
 
 declare global {
   interface Window {
-    __mantuaE2E?: { login: () => void; logout: () => void };
+    __mantuaE2E?: { login: () => void; signInAs: (user: string) => void; logout: () => void };
   }
 }
 
