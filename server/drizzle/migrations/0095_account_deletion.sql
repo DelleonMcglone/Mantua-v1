@@ -48,3 +48,48 @@ CREATE TRIGGER "monitor_alerts_no_change" BEFORE UPDATE OR DELETE ON "monitor_al
 DROP TRIGGER IF EXISTS "event_alert_settings_no_change" ON "event_alert_settings";
 --> statement-breakpoint
 CREATE TRIGGER "event_alert_settings_no_change" BEFORE UPDATE OR DELETE ON "event_alert_settings" FOR EACH ROW EXECUTE FUNCTION mantua_guard_user_alerts();
+--> statement-breakpoint
+-- An alert's deliveries go with it, under the same rule.
+CREATE OR REPLACE FUNCTION mantua_guard_user_alert_deliveries() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND EXISTS (
+    SELECT 1 FROM monitor_alerts a WHERE a.id = OLD.alert_id AND a.user_id <> 'operator'
+      AND a.user_id = current_setting('mantua.erasing_user', true)
+  ) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION '% is insert-only', TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;
+--> statement-breakpoint
+DROP TRIGGER IF EXISTS "monitor_alert_deliveries_no_change" ON "monitor_alert_deliveries";
+--> statement-breakpoint
+CREATE TRIGGER "monitor_alert_deliveries_no_change" BEFORE UPDATE OR DELETE ON "monitor_alert_deliveries" FOR EACH ROW EXECUTE FUNCTION mantua_guard_user_alert_deliveries();
+--> statement-breakpoint
+-- Settlement and game alerts still walk the trades an erased account leaves
+-- behind, and would write it new activity and notifications. A row for an
+-- erased account is dropped, whichever job writes it.
+CREATE OR REPLACE FUNCTION mantua_skip_erased_user() RETURNS trigger AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM users u WHERE u.privy_user_id = 'erased:' || NEW.user_id::text) THEN
+    RETURN NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+--> statement-breakpoint
+DROP TRIGGER IF EXISTS "activity_skip_erased" ON "activity";
+--> statement-breakpoint
+CREATE TRIGGER "activity_skip_erased" BEFORE INSERT ON "activity" FOR EACH ROW EXECUTE FUNCTION mantua_skip_erased_user();
+--> statement-breakpoint
+DROP TRIGGER IF EXISTS "notifications_skip_erased" ON "notifications";
+--> statement-breakpoint
+CREATE TRIGGER "notifications_skip_erased" BEFORE INSERT ON "notifications" FOR EACH ROW EXECUTE FUNCTION mantua_skip_erased_user();
+--> statement-breakpoint
+DROP TRIGGER IF EXISTS "push_deliveries_skip_erased" ON "push_deliveries";
+--> statement-breakpoint
+CREATE TRIGGER "push_deliveries_skip_erased" BEFORE INSERT ON "push_deliveries" FOR EACH ROW EXECUTE FUNCTION mantua_skip_erased_user();
+--> statement-breakpoint
+DROP TRIGGER IF EXISTS "monitor_alerts_skip_erased" ON "monitor_alerts";
+--> statement-breakpoint
+CREATE TRIGGER "monitor_alerts_skip_erased" BEFORE INSERT ON "monitor_alerts" FOR EACH ROW EXECUTE FUNCTION mantua_skip_erased_user();

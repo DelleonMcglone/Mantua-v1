@@ -6,7 +6,7 @@ import * as schema from "../../db/schema/index.ts";
 import { COVERAGE } from "./coverage.ts";
 
 const PERSONAL =
-  /^(user_id|privy_user_id|wallet_address|address|email|ip_address|user_agent|account_id|owner_id|requested_by|added_by)$/;
+  /_wallet_address$|^(user_id|privy_user_id|wallet_address|address|email|ip_address|user_agent|account_id|owner_id|requested_by|added_by)$/;
 
 void describe("account deletion covers every table that can point at a person", () => {
   const tables = (Object.values(schema) as unknown[])
@@ -27,6 +27,17 @@ void describe("account deletion covers every table that can point at a person", 
       )
       .map((t) => t.name)
       .filter((name) => !(name in COVERAGE) || COVERAGE[name] === "not_personal");
+    assert.deepEqual(missing, []);
+  });
+  void it("covers what hangs off a table it deletes from", () => {
+    const missing = tables
+      .filter((t) =>
+        t.foreignKeys.some(
+          (f) => COVERAGE[getTableConfig(f.reference().foreignTable).name] === "delete",
+        ),
+      )
+      .map((t) => t.name)
+      .filter((name) => !(name in COVERAGE));
     assert.deepEqual(missing, []);
   });
   void it("names only tables that exist", () => {

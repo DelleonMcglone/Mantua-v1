@@ -113,7 +113,8 @@ The Service uses:
 - **Privy session cookies** to keep you logged in.
 - **A guest cookie** holding a random number, which counts the questions
   asked before signing in. Kept for 31 days after the last visit to the chat.
-- **The question thread and unsent draft**, in local storage until sign-out.
+- **The question thread**, in the browser until the tab is closed, sign-out or
+  clearing. It is sent with the next question.
 - **localStorage breadcrumbs** for UX (recently-touched
   pools and positions). These never leave your browser; they're
   used only to make the LP list and Positions tab feel populated
@@ -134,7 +135,10 @@ Depending on your jurisdiction, you may have rights to:
   On-chain transactions and the wallet address itself are public
   blockchain data and cannot be deleted; we will delete the
   server-side records that link your wallet to a Mantua user. Self-service
-  in the profile, with a 14 day wait in which it can be cancelled. What is
+  in the profile, with a 14 day wait in which it can be cancelled; records go
+  one to three days after the login. By email for an account under an
+  eligibility review, an agent wallet an institution controls, or an agent
+  wallet on an old network. What is
   deleted, stripped and kept is listed per table in
   `server/src/lib/account-deletion/coverage.ts`.
 - **Export** your data in a machine-readable format.

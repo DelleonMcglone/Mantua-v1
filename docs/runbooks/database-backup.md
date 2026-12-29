@@ -396,6 +396,4 @@ opening the restored database to users:
 
 The file holds random account ids and times, not names or addresses. Save a
 copy on a schedule once real backups run, because a lost database cannot be
-exported. Two things a replay cannot find, because nothing in the database
-ties them to the account once the login is gone: comments made from an
-outside wallet that never traded, and a waitlist email.
+exported. If it lists account ids under `failed`, fix the cause and apply the same file again. A replay cannot find a waitlist email, or records under an outside wallet that the account's own trades and activity do not name (comments, and the IP address and browser type in the audit log), because nothing in the database ties them to the account once the login is gone.

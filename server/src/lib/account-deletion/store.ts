@@ -1,5 +1,5 @@
 /** The deletion requests' database half. */
-import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { accountDeletionRequests as requests } from "../../db/schema/account-deletion.ts";
 import { agentWallets } from "../../db/schema/agent.ts";
@@ -7,6 +7,7 @@ import { circleExecutions } from "../../db/schema/circle.ts";
 import { institutionMembers } from "../../db/schema/institutions.ts";
 import { users } from "../../db/schema/users.ts";
 import { waitlist } from "../../db/schema/waitlist.ts";
+import { membershipForWallet } from "../custody/custody-store.ts";
 import { eraseRecords } from "./erase.ts";
 import { GRACE_DAYS, SETTLE_HOURS, type Blocker } from "./rules.ts";
 
@@ -44,30 +45,37 @@ export async function cancel(db: DB, userId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Requests with a step to take now, oldest first. */
+/**
+ * Requests with a step to take now, oldest first. Those that have started
+ * have their own share of a pass, so requests waiting on people never hold
+ * up an erasure.
+ */
 export async function dueRequests(db: DB, limit: number): Promise<DeletionRequest[]> {
-  return db
-    .select()
-    .from(requests)
-    .where(
+  const pick = (due: SQL | undefined) =>
+    db
+      .select()
+      .from(requests)
+      .where(due)
+      .orderBy(sql`${requests.checkedAt} NULLS FIRST`, requests.executeAfter)
+      .limit(limit);
+  const started = await pick(
+    and(
+      eq(requests.status, "running"),
       or(
-        and(
-          eq(requests.status, "scheduled"),
-          lte(requests.executeAfter, sql`now()`),
-          // One that is waiting on the person is looked at again hourly.
-          or(isNull(requests.checkedAt), lte(requests.checkedAt, sql`now() - interval '1 hour'`)),
-        ),
-        and(
-          eq(requests.status, "running"),
-          or(
-            isNull(requests.loginDeletedAt),
-            lte(requests.loginDeletedAt, sql`now() - make_interval(hours => ${SETTLE_HOURS})`),
-          ),
-        ),
+        isNull(requests.loginDeletedAt),
+        lte(requests.loginDeletedAt, sql`now() - make_interval(hours => ${SETTLE_HOURS})`),
       ),
-    )
-    .orderBy(sql`${requests.checkedAt} NULLS FIRST`, requests.executeAfter)
-    .limit(limit);
+    ),
+  );
+  const scheduled = await pick(
+    and(
+      eq(requests.status, "scheduled"),
+      lte(requests.executeAfter, sql`now()`),
+      // One that is waiting on the person is looked at again hourly.
+      or(isNull(requests.checkedAt), lte(requests.checkedAt, sql`now() - interval '1 hour'`)),
+    ),
+  );
+  return [...started, ...scheduled];
 }
 
 export interface AccountRecord {
@@ -76,13 +84,14 @@ export interface AccountRecord {
   agentWallets: string[];
   pendingExecutions: number;
   institutionMember: boolean;
+  unreadNetwork: boolean;
 }
 
 export async function readAccount(db: DB, userId: string): Promise<AccountRecord | null> {
   const user = (await db.select().from(users).where(eq(users.id, userId)).limit(1)).at(0);
   if (!user) return null;
   const wallets = await db
-    .select({ address: agentWallets.address })
+    .select({ address: agentWallets.address, blockchain: agentWallets.blockchain })
     .from(agentWallets)
     .where(eq(agentWallets.userId, userId));
   const pending = await db
@@ -100,12 +109,15 @@ export async function readAccount(db: DB, userId: string): Promise<AccountRecord
     .select({ id: institutionMembers.id })
     .from(institutionMembers)
     .where(and(eq(institutionMembers.userId, userId), eq(institutionMembers.status, "active")));
+  // Someone removed from an institution can still hold a wallet that is the institution's.
+  const theirs = await Promise.all(wallets.map((w) => membershipForWallet(db, w.address)));
   return {
     privyUserId: user.privyUserId,
     primaryAddress: user.primaryAddress?.toLowerCase() ?? null,
     agentWallets: wallets.map((w) => w.address.toLowerCase()),
     pendingExecutions: pending.length,
-    institutionMember: member.length > 0,
+    institutionMember: member.length > 0 || theirs.some((m) => m !== null),
+    unreadNetwork: wallets.some((w) => w.blockchain !== "ARC"),
   };
 }
 
@@ -132,15 +144,32 @@ export async function claim(
   return rows.length > 0;
 }
 
+/** Go back to waiting: something arrived in the wallets before the login could be deleted. */
+export async function release(db: DB, id: string, blockers: Blocker[]): Promise<void> {
+  await db
+    .update(requests)
+    .set({
+      status: "scheduled",
+      privyUserId: null,
+      wallets: null,
+      blockers,
+      checkedAt: sql`now()`,
+    })
+    .where(
+      and(eq(requests.id, id), eq(requests.status, "running"), isNull(requests.loginDeletedAt)),
+    );
+}
+
 export async function deleteWaitlistRows(db: DB, emails: string[]): Promise<void> {
   if (emails.length === 0) return;
   await db.delete(waitlist).where(inArray(sql`lower(${waitlist.email})`, emails));
 }
 
-export async function loginDeleted(db: DB, id: string): Promise<void> {
+/** @param at a moment no later than the login's deletion */
+export async function loginDeleted(db: DB, id: string, at: Date): Promise<void> {
   await db
     .update(requests)
-    .set({ loginDeletedAt: sql`now()`, lastError: null, checkedAt: sql`now()` })
+    .set({ loginDeletedAt: at, lastError: null, checkedAt: sql`now()` })
     .where(and(eq(requests.id, id), isNull(requests.loginDeletedAt)));
 }
 

@@ -21,6 +21,7 @@ import {
   hold,
   loginDeleted,
   readAccount,
+  release,
   type DeletionRequest,
 } from "./store.ts";
 
@@ -74,6 +75,7 @@ export async function checkAccount(
       holdings,
       pendingExecutions: account.pendingExecutions,
       institutionMember: account.institutionMember,
+      unreadNetwork: account.unreadNetwork,
       underReview: state === "underage" || state === "invalidated",
     }),
     privyUserId: account.privyUserId,
@@ -91,8 +93,9 @@ async function removeLogin(db: DB, id: string, privyUserId: string, deps: Deleti
   // The waitlist is keyed by email, which only the login knows.
   const accounts = await deps.login.accounts(privyUserId);
   if (accounts) await deleteWaitlistRows(db, emailsOf(accounts));
+  const at = new Date();
   await deps.login.remove(privyUserId);
-  await loginDeleted(db, id);
+  await loginDeleted(db, id, at);
 }
 
 type Step = "waiting" | "login_deleted" | "erased" | "cancelled";
@@ -105,6 +108,17 @@ async function step(db: DB, request: DeletionRequest, deps: DeletionDeps): Promi
   }
   if (request.status === "running") {
     if (!request.privyUserId) throw new Error("account deletion: running with no login");
+    // An earlier pass stopped here. If the login is gone, only the note of it is missing.
+    if ((await deps.login.accounts(request.privyUserId)) === null) {
+      await loginDeleted(db, request.id, request.checkedAt ?? new Date());
+      return "login_deleted";
+    }
+    // Otherwise the person could still sign in, and money may have arrived since.
+    const again = await checkAccount(db, request.userId, deps);
+    if (again.blockers.length > 0) {
+      await release(db, request.id, again.blockers);
+      return "waiting";
+    }
     await removeLogin(db, request.id, request.privyUserId, deps);
     return "login_deleted";
   }

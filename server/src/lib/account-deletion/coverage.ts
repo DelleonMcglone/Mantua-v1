@@ -17,6 +17,7 @@ export const COVERAGE: Readonly<Record<string, Treatment>> = {
   // Who the person is, and what they said, set or were sent.
   user_preferences: "delete",
   chat_sessions: "delete",
+  chat_messages: "delete",
   push_subscriptions: "delete",
   push_deliveries: "delete",
   notifications: "delete",
@@ -28,10 +29,12 @@ export const COVERAGE: Readonly<Record<string, Treatment>> = {
   agent_social_profiles: "delete",
   hedge_strategies: "delete",
   paper_portfolios: "delete",
+  paper_positions: "delete",
+  paper_fills: "delete",
   activity: "delete",
   market_comments: "delete",
-  daily_wallet_spend: "delete",
   monitor_alerts: "delete",
+  monitor_alert_deliveries: "delete",
   event_alert_settings: "delete",
   waitlist: "delete",
 
@@ -47,6 +50,10 @@ export const COVERAGE: Readonly<Record<string, Treatment>> = {
   market_positions: "keep",
   market_fills: "keep",
   combos: "keep",
+  // Daily totals per wallet. Only the spending cap may write this ledger.
+  daily_wallet_spend: "keep",
+  // Circle's notices of agent transactions: wallet ids, addresses and amounts.
+  webhook_events: "keep",
   // Append-only forecasting evidence: a random account id, no name or text.
   forecasts: "keep",
   // An institution's own custody records. A current member cannot start.

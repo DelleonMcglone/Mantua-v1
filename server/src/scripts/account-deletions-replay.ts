@@ -19,7 +19,9 @@ if (mode === "export") {
   const list = z
     .array(z.object({ userId: z.uuid(), loginDeletedAt: z.iso.datetime({ offset: true }) }))
     .parse(JSON.parse(await readFile(file, "utf8")));
-  process.stdout.write(`${JSON.stringify(await replayDeletions(db, list))}\n`);
+  const done = await replayDeletions(db, list);
+  process.stdout.write(`${JSON.stringify(done)}\n`);
+  if (done.failed.length > 0) process.exitCode = 1;
 } else {
   process.stderr.write("usage: account-deletions-replay.ts export | apply <file>\n");
   process.exitCode = 1;

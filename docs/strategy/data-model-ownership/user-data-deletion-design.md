@@ -13,7 +13,8 @@ these ways:
   token that outlives its login cannot recreate the account.
 - `forecasts` keep the random account id. It leads only to the placeholder.
 - The two alert tables accept a delete only for the account being erased,
-  through their own trigger. The operator's rows still refuse every delete.
+  through their own trigger, and so do an alert's deliveries. The operator's rows still refuse every delete.
+- The database drops new activity, notification and alert rows for an erased account, because settlement still walks the trades it leaves behind.
 - The app has no command to erase an account for someone who writes in.
   Support asks them to use the profile page. An account under review needs
   an engineer.

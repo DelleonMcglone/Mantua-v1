@@ -56,9 +56,8 @@ export function SharingAndRetentionSections() {
           31 days after your last visit to the chat, to count the questions you ask before signing
           in, and local browser storage to remember preferences such as your theme and to keep
           recently-touched pools and positions visible while server reads warm up. Your question
-          thread and unsent draft are kept there too, until you sign out or clear them. Local
-          storage stays in your browser, except that the thread is sent with your next question so
-          the answer can follow it.
+          thread is kept in your browser until you close the tab, sign out or clear it, and is sent
+          with your next question so the answer can follow it.
         </p>
         <p>
           We use no third-party advertising cookies, no analytics pixels, and no session-replay
@@ -96,22 +95,25 @@ export function SharingAndRetentionSections() {
         </List>
         <p>
           If we restore our database from a backup, we repeat the account deletions made since that
-          backup. Aggregated or de-identified data that can no longer be linked to you may be kept
-          longer. On-chain data, as noted above, cannot be deleted by anyone.
+          backup, as far as our records of them survive. Aggregated or de-identified data that can
+          no longer be linked to you may be kept longer. On-chain data, as noted above, cannot be
+          deleted by anyone.
         </p>
       </Section>
 
       <Section title="Deleting your account">
         <p>
           You can delete your account in the app: open your profile and choose Delete account. You
-          can also email us. Before deletion can start you need to withdraw your funds and close
-          your positions, because deleting your login also ends your access to the wallet it created
-          and to your agent&rsquo;s wallet.
+          can also email us, and you need to if your account is under an eligibility review, an
+          institution controls your agent&rsquo;s wallet, or your agent has a wallet on a network we
+          no longer use. Before deletion can start you need to withdraw your funds and close your
+          positions, because deleting your login also ends your access to the wallet it created and
+          to your agent&rsquo;s wallet.
         </p>
         <p>
-          We wait 14 days, and you can cancel in that time. We then delete your login and, about a
-          day later, your records. If your wallets are not empty when the 14 days end, we wait until
-          they are.
+          We wait 14 days, and you can cancel in that time. We then delete your login and, one to
+          three days later, your records. If your wallets are not empty when the 14 days end, or we
+          cannot check them, we wait until they are.
         </p>
         <List>
           <li>
@@ -123,14 +125,15 @@ export function SharingAndRetentionSections() {
           </li>
           <li>
             <strong className="text-text">What we keep.</strong> Records of trades and transactions
-            under your wallet address, records of an institution you belonged to, and forecasts the
-            agent made. We keep them for accounting, settlement and market integrity. They no longer
-            link to your login or email address.
+            under your wallet address, including daily spending totals, records of an institution
+            you belonged to, and forecasts the agent made. We keep them for accounting, settlement
+            and market integrity. They no longer link to your login or email address.
           </li>
           <li>
             <strong className="text-text">What we cannot delete.</strong> Transactions on a public
             blockchain, and copies held under their own retention terms by the providers named
-            above. That includes text already sent to the language-model provider.
+            above. That includes text already sent to the language-model provider, and a support
+            request already passed to our support team or written to our server logs.
           </li>
         </List>
       </Section>

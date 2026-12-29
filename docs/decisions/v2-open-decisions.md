@@ -4310,12 +4310,12 @@ The founder specified removing the landing page, letting visitors ask the home c
 
 **Defaults chosen in the build, for the founder and counsel to confirm:**
 
-1. Trade, transaction and position records are kept under the wallet address, without the login or email address. So are forecasts and an institution's custody records.
+1. Trade, transaction and position records are kept under the wallet address, without the login or email address. So are the daily spending totals, forecasts and an institution's custody records.
 2. The wait is 14 days, and the person can cancel during it.
 3. The text of support tickets is removed. The ticket itself stays, without the person.
 4. IP address, browser type and free text are removed from the audit log on deletion. There is still no fixed period for everyone else.
 5. The age confirmation and Terms acceptances are deleted with the account.
-6. Deletion does not start while the login's own wallet or the agent's wallet holds more than 10 cents or an open position, or cannot be read. Deleting the login ends access to both.
-7. An account under an eligibility review cannot delete itself, because that would lift the block. It has to ask by email.
+6. Deletion does not start while the login's own wallet or the agent's wallet holds more than 10 cents, an open position or money in an unfinished agent job, or cannot be read. Deleting the login ends access to both. The wallets are read on Arc only: an agent wallet on another network stops the deletion, and the person is told to withdraw from every network they used.
+7. An account under an eligibility review cannot delete itself, because that would lift the block. It has to ask by email. So does someone whose agent wallet an institution controls.
 
 **Not decided:** which laws Mantua designs to, and so the response deadlines and any minimum period for keeping records. No legal review of this deletion policy is on file.

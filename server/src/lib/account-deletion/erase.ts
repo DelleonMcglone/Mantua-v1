@@ -2,9 +2,9 @@
  * Erasing one account's records, in the caller's transaction. What happens
  * to each table is listed in `coverage.ts`; the tests hold the two together.
  *
- * Records found by wallet address alone are only touched up to the moment
- * the login was deleted: the same outside wallet may have signed up again
- * since, and those rows are the new account's.
+ * An outside wallet can belong to another account too, linked later or
+ * signed up again since. Records found by address alone are only touched up
+ * to the moment that account began, or the login was deleted.
  */
 import { sql, type SQL } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
@@ -36,6 +36,34 @@ const BY_USER = [
   "event_alert_settings",
 ] as const;
 
+/** What an audit row with a transaction keeps: ids and amounts, never text or tool input. */
+const AUDIT_FACTS = [
+  "event",
+  "jobId",
+  "amountUsdc",
+  "usdValue",
+  "comboId",
+  "marketId",
+  "closed",
+  "legs",
+  "soldRaw",
+  "stakeRaw",
+  "mode",
+  "tool",
+  "agentAddress",
+  "to",
+  "symbol",
+  "amount",
+  "amountDecimal",
+  "amountAtomic",
+  "network",
+  "side",
+  "strategyId",
+] as const;
+
+const textArray = (values: readonly string[]) =>
+  sql`ARRAY[${sql.join([sql`NULL`, ...values.map((v) => sql`${v}`)], sql`, `)}]::text[]`;
+
 /**
  * @returns rows deleted or stripped, per table
  * @throws when any statement fails; the caller's transaction then undoes all of it
@@ -46,28 +74,61 @@ export async function eraseRecords(
 ): Promise<Record<string, number>> {
   const { userId } = input;
   const before = input.loginDeletedAt.toISOString();
-  const wallets = sql`ARRAY[${sql.join(
-    [sql`NULL`, ...input.wallets.map((w) => sql`${w.toLowerCase()}`)],
-    sql`, `,
-  )}]::text[]`;
   const counts: Record<string, number> = {};
   const run = async (table: string, statement: SQL) => {
     counts[table] = (counts[table] ?? 0) + ((await tx.execute(statement)).rowCount ?? 0);
   };
 
-  // Lets the two alert tables' guard accept this user's rows, until commit.
+  // A wallet that was replaced is only named in the account's own records.
+  const named = await tx.execute<{ w: string }>(sql`
+    SELECT DISTINCT lower(w) AS w FROM (
+      SELECT primary_address AS w FROM users WHERE id = ${userId}
+      UNION SELECT address FROM agent_wallets WHERE user_id = ${userId}
+      UNION SELECT wallet_address FROM circle_executions WHERE user_id = ${userId}
+      UNION SELECT wallet_address FROM portfolio_transactions WHERE user_id = ${userId}
+      UNION SELECT wallet_address FROM market_positions WHERE user_id = ${userId}
+      UNION SELECT wallet_address FROM activity WHERE user_id = ${userId}
+    ) a WHERE w IS NOT NULL`);
+  const wallets = new Set([
+    ...input.wallets.map((w) => w.toLowerCase()),
+    ...named.rows.map((r) => r.w),
+  ]);
+  // Without another account, an hour more: a token issued before the login
+  // went still worked that long.
+  const mine = sql`(
+    SELECT m.w, CASE WHEN count(o.id) = 0 THEN ${before}::timestamptz + interval '1 hour'
+                     ELSE least(${before}::timestamptz, min(o.created_at)) END AS until
+    FROM unnest(${textArray([...wallets])}) AS m(w)
+    LEFT JOIN users o ON lower(o.primary_address) = m.w AND o.id <> ${userId}
+      AND o.privy_user_id NOT LIKE 'erased:%'
+    WHERE m.w IS NOT NULL GROUP BY m.w) mine`;
+
+  // Lets the alert tables' guards accept this user's rows, until commit.
   await tx.execute(sql`SELECT set_config('mantua.erasing_user', ${userId}, true)`);
+  // These rows name a strategy, not a person, so they go before it does.
+  await run(
+    "mantua_audit_log",
+    sql`UPDATE mantua_audit_log SET reason = NULL, ip_address = NULL, user_agent = NULL,
+          params = jsonb_build_object('strategyId', params->>'strategyId')
+        WHERE params->>'strategyId' IN (SELECT id::text FROM hedge_strategies WHERE user_id = ${userId})`,
+  );
+  await run(
+    "monitor_alert_deliveries",
+    sql`DELETE FROM monitor_alert_deliveries d USING monitor_alerts a
+        WHERE a.id = d.alert_id AND a.user_id = ${userId}`,
+  );
   for (const table of BY_USER) {
     await run(table, sql`DELETE FROM ${sql.identifier(table)} WHERE user_id::text = ${userId}`);
   }
   await run(
-    "market_comments",
-    sql`DELETE FROM market_comments WHERE lower(address) = ANY(${wallets}) AND created_at <= ${before}::timestamptz`,
+    "activity",
+    sql`DELETE FROM activity a USING ${mine}
+        WHERE a.user_id IS NULL AND lower(a.wallet_address) = mine.w AND a.created_at <= mine.until`,
   );
   await run(
-    "daily_wallet_spend",
-    sql`DELETE FROM daily_wallet_spend WHERE lower(wallet_address) = ANY(${wallets})
-        AND spend_date <= (${before}::timestamptz AT TIME ZONE 'UTC')::date`,
+    "market_comments",
+    sql`DELETE FROM market_comments c USING ${mine}
+        WHERE lower(c.address) = mine.w AND c.created_at <= mine.until`,
   );
 
   await run(
@@ -79,13 +140,16 @@ export async function eraseRecords(
   // stay. One without is an attempt, and can quote what the person typed.
   await run(
     "mantua_audit_log",
-    sql`UPDATE mantua_audit_log SET ip_address = NULL, user_agent = NULL, reason = NULL,
-          params = CASE WHEN tx_hash IS NULL THEN '{}'::jsonb ELSE params - 'message' - 'instruction' END
-        WHERE lower(wallet_address) = ANY(${wallets}) AND created_at <= ${before}::timestamptz`,
+    sql`UPDATE mantua_audit_log a SET ip_address = NULL, user_agent = NULL, reason = NULL,
+          params = CASE WHEN a.tx_hash IS NULL OR jsonb_typeof(a.params) <> 'object' THEN '{}'::jsonb
+            ELSE (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+                  FROM jsonb_each(a.params) e WHERE e.key = ANY(${textArray(AUDIT_FACTS)})) END
+        FROM ${mine}
+        WHERE lower(a.wallet_address) = mine.w AND a.created_at <= mine.until`,
   );
   await run(
     "circle_executions",
-    sql`UPDATE circle_executions SET payload = payload - 'auditContext', last_error = NULL
+    sql`UPDATE circle_executions SET payload = payload - 'auditContext' - 'ipAddress' - 'userAgent', last_error = NULL
         WHERE user_id = ${userId}`,
   );
   await run(

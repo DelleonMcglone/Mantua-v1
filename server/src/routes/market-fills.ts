@@ -481,6 +481,8 @@ export async function recordFillArtifacts(
               ? sql`${marketPositions.entryPrice}`
               : sql`round(((coalesce(${marketPositions.entryPrice}, 0) * ${marketPositions.size} + ${probability}::numeric * ${tokens}) / nullif(${marketPositions.size} + ${tokens}, 0)), 5)`,
           size: sql`${marketPositions.size} + ${tokens}`,
+          // The wallet's last account was deleted: the row is this one's now.
+          userId: sql`case when exists (select 1 from users u where u.privy_user_id = 'erased:' || ${marketPositions.userId}::text) then excluded.user_id else ${marketPositions.userId} end`,
           updatedAt: sql`now()`,
         },
       });

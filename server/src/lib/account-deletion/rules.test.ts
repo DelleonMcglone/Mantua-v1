@@ -4,26 +4,31 @@ import { emailsOf, walletsOf } from "./login.ts";
 import { blockersFor, type Standing } from "./rules.ts";
 
 const clear: Standing = {
-  holdings: { fundsUsd: 0, openPositions: 0 },
+  holdings: { fundsUsd: 0, openPositions: 0, openJobs: 0 },
   pendingExecutions: 0,
   institutionMember: false,
+  unreadNetwork: false,
   underReview: false,
 };
 
 void describe("account deletion rules", () => {
   void it("lets an empty account go, dust and all", () => {
     assert.deepEqual(blockersFor(clear), []);
-    assert.deepEqual(blockersFor({ ...clear, holdings: { fundsUsd: 0.1, openPositions: 0 } }), []);
+    assert.deepEqual(
+      blockersFor({ ...clear, holdings: { fundsUsd: 0.1, openPositions: 0, openJobs: 0 } }),
+      [],
+    );
   });
   void it("stops for each thing the person would lose or escape", () => {
     assert.deepEqual(
       blockersFor({
-        holdings: { fundsUsd: 0.11, openPositions: 1 },
+        holdings: { fundsUsd: 0.11, openPositions: 1, openJobs: 1 },
         pendingExecutions: 1,
         institutionMember: true,
+        unreadNetwork: true,
         underReview: true,
       }),
-      ["review", "institution", "funds", "positions", "pending"],
+      ["review", "institution", "old_wallet", "funds", "positions", "jobs", "pending"],
     );
   });
   void it("never reads an unknown balance as empty", () => {
