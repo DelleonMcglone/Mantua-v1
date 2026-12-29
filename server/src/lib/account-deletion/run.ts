@@ -22,6 +22,7 @@ import {
   loginDeleted,
   readAccount,
   release,
+  take,
   type DeletionRequest,
 } from "./store.ts";
 
@@ -141,6 +142,8 @@ export async function runDeletions(
   const done = { waiting: 0, login_deleted: 0, erased: 0, cancelled: 0, failed: 0 };
   for (const request of await dueRequests(db, limit)) {
     try {
+      // Two schedules run these passes; only one may act on a request at a time.
+      if (!(await take(db, request))) continue;
       done[await step(db, request, deps)] += 1;
     } catch (err) {
       done.failed += 1;

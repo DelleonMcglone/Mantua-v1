@@ -115,10 +115,8 @@ The Service uses:
   asked before signing in. Kept for 31 days after the last visit to the chat.
 - **The question thread**, in the browser until the tab is closed, sign-out or
   clearing. It is sent with the next question.
-- **localStorage breadcrumbs** for UX (recently-touched
-  pools and positions). These never leave your browser; they're
-  used only to make the LP list and Positions tab feel populated
-  while server-side reads are warming up.
+- **Local storage** for the theme, the order of games, a dismissed install
+  prompt and trades that are still confirming.
 - **No third-party advertising cookies, analytics pixels, or session
   replay tools.**
 

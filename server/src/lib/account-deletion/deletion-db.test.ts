@@ -20,6 +20,17 @@ import type { Holdings } from "./rules.ts";
 import { checkAccount, runDeletions, type DeletionDeps } from "./run.ts";
 import { cancel, openRequest, schedule } from "./store.ts";
 
+/** What the finalizer writes for an agent's trade (lib/circle/finalize.ts). */
+const TRADE = {
+  agentAddress: "0xagent",
+  providerEventId: "g1",
+  outcomeIndex: 0,
+  direction: "buy",
+  amountRaw: "5000000",
+  expectedOutRaw: "9000000",
+  marketId: "0xm",
+  circleTxId: "c1",
+};
 const EMPTY: Holdings = { fundsUsd: 0, openPositions: 0, openJobs: 0 };
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const TABLES = Object.keys(COVERAGE).filter((t) => COVERAGE[t] !== "not_personal");
@@ -162,6 +173,11 @@ void describe(
           params: JSON.stringify({ strategyId: strategy, config: { note: p.secret } }),
           reason: p.secret,
         });
+        await insert(c, "mantua_audit_log", {
+          action: "strategy_execute",
+          tx_hash: "0xdef",
+          params: JSON.stringify({ strategyId: strategy, usdcOutRaw: "9", note: p.secret }),
+        });
         // A wallet since replaced: only the account's own records name it.
         await insert(c, "circle_executions", {
           ...user,
@@ -179,7 +195,12 @@ void describe(
           ...wallet,
           tx_hash: "0xabc",
           created_at: monthAgo,
-          params: JSON.stringify({ amount: "5", description: p.secret, args: { q: p.secret } }),
+          // The finalizer's fields, and a chat tool's nested ones.
+          params: JSON.stringify({
+            ...TRADE,
+            description: p.secret,
+            args: { stakeUsd: 5, reason: p.secret },
+          }),
           ip_address: "203.0.113.9",
         });
         await c.query("COMMIT");
@@ -240,7 +261,7 @@ void describe(
       );
     const settle = (p: Person) =>
       q(
-        "UPDATE account_deletion_requests SET login_deleted_at = now() - interval '26 hours' WHERE user_id = $1",
+        "UPDATE account_deletion_requests SET login_deleted_at = now() - interval '26 hours', checked_at = now() - interval '26 hours' WHERE user_id = $1",
         [p.id],
       );
 
@@ -305,7 +326,7 @@ void describe(
           [a.own],
         ),
         [
-          { params: { amount: "5" }, ip_address: null, user_agent: null },
+          { params: { ...TRADE, stakeUsd: 5 }, ip_address: null, user_agent: null },
           { params: {}, ip_address: null, user_agent: null },
         ],
       );
@@ -315,6 +336,12 @@ void describe(
           [a.id],
         ),
         [{ payload: { amount: "5" } }, { payload: {} }],
+      );
+      assert.deepEqual(
+        await q<{ p: { usdcOutRaw?: string } }>(
+          "SELECT params - 'strategyId' p FROM mantua_audit_log WHERE tx_hash = '0xdef' AND NOT params ? 'note'",
+        ),
+        [{ p: { usdcOutRaw: "9" } }],
       );
       assert.deepEqual(await q(ledger), fills);
       assert.deepEqual(await bRows(), beforeB);
@@ -376,6 +403,8 @@ void describe(
         ["running", 1, "Error", null],
       );
       state.removeFails = false;
+      assert.equal((await runDeletions(db, deps)).login_deleted, 0, "another pass may be on it");
+      await makeDue(a);
       assert.equal((await runDeletions(db, deps)).login_deleted, 1);
       assert.equal(logins.size, 0);
     });
@@ -389,6 +418,8 @@ void describe(
       state.removeFails = true;
       await runDeletions(db, deps);
       state.removeFails = false;
+      assert.equal((await runDeletions(db, deps)).login_deleted, 0, "another pass may be on it");
+      await makeDue(a);
       state.holdings = { ...EMPTY, fundsUsd: 1000 };
       assert.equal((await runDeletions(db, deps)).waiting, 1);
       assert.equal(logins.size, 1, "the login still opens the wallet");
@@ -416,6 +447,44 @@ void describe(
         "SELECT round(extract(epoch FROM now() - login_deleted_at) / 3600)::int hours FROM account_deletion_requests",
       );
       assert.equal(row.hours, 3, "a later sign-up with the same wallet is not swept in");
+    });
+
+    void it("lets one of two overlapping passes act, and never strands a deleted login", async () => {
+      const a = person(1);
+      await seed(a);
+      const { deps, state } = world([a]);
+      await schedule(db, a.id);
+      await makeDue(a);
+      // Pass A stalls inside Privy; pass B starts, and would find money.
+      let go = () => {};
+      const stalled = new Promise<void>((resolve) => (go = resolve));
+      const { remove } = deps.login;
+      let reached = () => {};
+      const inside = new Promise<void>((resolve) => (reached = resolve));
+      deps.login.remove = async (id) => {
+        reached();
+        await stalled;
+        await remove(id);
+      };
+      const first = runDeletions(db, deps);
+      await inside;
+      state.holdings = { ...EMPTY, fundsUsd: 50 };
+      const second = await runDeletions(db, deps);
+      assert.deepEqual(second, {
+        waiting: 0,
+        login_deleted: 0,
+        erased: 0,
+        cancelled: 0,
+        failed: 0,
+      });
+      go();
+      assert.equal((await first).login_deleted, 1);
+      const row = await openRequest(db, a.id);
+      assert.equal(row?.status, "running");
+      assert.ok(row.loginDeletedAt && row.wallets);
+      await settle(a);
+      assert.equal((await runDeletions(db, deps)).erased, 1);
+      assert.equal(await openRequest(db, a.id), null);
     });
 
     async function eraseNow(p: Person, deps: DeletionDeps) {
@@ -616,6 +685,7 @@ void describe(
       for (const [status, yes] of [
         ["open", combo],
         ["dead", dead],
+        ["closed", dead], // someone else sold theirs before it lost
       ] as const)
         await insert(c, "combos", { wallet_address: hex(1), status, yes_token: yes });
       await insert(c, "mantua_audit_log", {

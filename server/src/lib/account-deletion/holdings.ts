@@ -5,7 +5,7 @@
  * fails. The app's own balance reads report a failed read as zero, which is
  * right for a screen and wrong here.
  */
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { parseAbi } from "viem";
 import type { DB } from "../../db/client.ts";
 import { mantuaAuditLog } from "../../db/schema/safety.ts";
@@ -100,17 +100,15 @@ async function openPositions(
     if (m.no && winner !== 0) tokens.add(m.no.toLowerCase());
   }
   // Combo tickets hold YES in a market of their own, shared by everyone with the same legs.
+  // One lost ticket means the market lost, whatever the other tickets say.
   const tickets = await db
-    .selectDistinct({ token: combos.yesToken })
+    .selectDistinct({ token: combos.yesToken, status: combos.status })
     .from(combos)
-    .where(
-      and(
-        isNotNull(combos.yesToken),
-        eq(combos.chainId, ARC_CHAIN_ID),
-        notInArray(combos.status, ["dead", "lost"]),
-      ),
-    );
-  for (const t of tickets) if (t.token) tokens.add(t.token.toLowerCase());
+    .where(and(isNotNull(combos.yesToken), eq(combos.chainId, ARC_CHAIN_ID)));
+  const lost = new Set(
+    tickets.filter((t) => t.status === "dead" || t.status === "lost").map((t) => t.token),
+  );
+  for (const t of tickets) if (t.token && !lost.has(t.token)) tokens.add(t.token.toLowerCase());
 
   const pairs = [...tokens].flatMap((token) => wallets.map((wallet) => ({ token, wallet })));
   let open = 0;
@@ -144,6 +142,7 @@ async function openCombos(db: DB, wallets: readonly string[]): Promise<number> {
   return rows.length;
 }
 
+/** A job is marked expired by the call that refunds it; one merely overdue still reads funded. */
 const JOB_OVER = new Set<string | undefined>(["completed", "rejected", "expired"]);
 
 /** Agent jobs these wallets paid into whose money can still come back. */

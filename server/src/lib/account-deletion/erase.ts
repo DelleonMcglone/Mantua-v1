@@ -36,33 +36,65 @@ const BY_USER = [
   "event_alert_settings",
 ] as const;
 
-/** What an audit row with a transaction keeps: ids and amounts, never text or tool input. */
+/** What an audit row with a transaction keeps: ids, amounts and directions, never free text. */
 const AUDIT_FACTS = [
   "event",
   "jobId",
   "amountUsdc",
+  "budgetUsdc",
   "usdValue",
-  "comboId",
-  "marketId",
-  "closed",
-  "legs",
-  "soldRaw",
+  "stakeUsd",
   "stakeRaw",
-  "mode",
-  "tool",
-  "agentAddress",
-  "to",
-  "symbol",
+  "soldRaw",
   "amount",
+  "amountRaw",
   "amountDecimal",
   "amountAtomic",
-  "network",
+  "expectedOutRaw",
+  "usdcOutRaw",
+  "provisionalSpendingUsd",
+  "capUsd",
+  "dailyCapUsd",
+  "comboId",
+  "marketId",
+  "providerEventId",
+  "outcomeIndex",
+  "direction",
   "side",
+  "legs",
+  "closed",
+  "mode",
+  "tool",
+  "action",
+  "agentAddress",
+  "to",
+  "token",
+  "symbol",
+  "network",
+  "contract",
+  "circleTxId",
+  "approveTxHash",
+  "fundTxHash",
+  "finalState",
   "strategyId",
+  "confirmationId",
+  "authorizationId",
+  "institutionId",
+  "ok",
 ] as const;
 
 const textArray = (values: readonly string[]) =>
   sql`ARRAY[${sql.join([sql`NULL`, ...values.map((v) => sql`${v}`)], sql`, `)}]::text[]`;
+
+/** The facts in a row's params, also from the chat tools' nested `args`. */
+const auditFacts = (params: SQL) => sql`(
+  SELECT coalesce(jsonb_object_agg(f.key, f.value), '{}'::jsonb) FROM (
+    SELECT * FROM jsonb_each(CASE jsonb_typeof(${params}->'args') WHEN 'object' THEN ${params}->'args' ELSE '{}' END)
+    UNION ALL
+    SELECT * FROM jsonb_each(CASE jsonb_typeof(${params}) WHEN 'object' THEN ${params} ELSE '{}' END)
+  ) f
+  WHERE f.key = ANY(${textArray(AUDIT_FACTS)}) AND length(f.value::text) <= 2000
+    AND (jsonb_typeof(f.value) <> 'string' OR length(f.value #>> '{}') <= 100))`;
 
 /**
  * @returns rows deleted or stripped, per table
@@ -109,7 +141,8 @@ export async function eraseRecords(
   await run(
     "mantua_audit_log",
     sql`UPDATE mantua_audit_log SET reason = NULL, ip_address = NULL, user_agent = NULL,
-          params = jsonb_build_object('strategyId', params->>'strategyId')
+          params = CASE WHEN tx_hash IS NULL THEN jsonb_build_object('strategyId', params->>'strategyId')
+            ELSE ${auditFacts(sql`params`)} END
         WHERE params->>'strategyId' IN (SELECT id::text FROM hedge_strategies WHERE user_id = ${userId})`,
   );
   await run(
@@ -141,9 +174,7 @@ export async function eraseRecords(
   await run(
     "mantua_audit_log",
     sql`UPDATE mantua_audit_log a SET ip_address = NULL, user_agent = NULL, reason = NULL,
-          params = CASE WHEN a.tx_hash IS NULL OR jsonb_typeof(a.params) <> 'object' THEN '{}'::jsonb
-            ELSE (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
-                  FROM jsonb_each(a.params) e WHERE e.key = ANY(${textArray(AUDIT_FACTS)})) END
+          params = CASE WHEN a.tx_hash IS NULL THEN '{}'::jsonb ELSE ${auditFacts(sql`a.params`)} END
         FROM ${mine}
         WHERE lower(a.wallet_address) = mine.w AND a.created_at <= mine.until`,
   );

@@ -54,10 +54,10 @@ export function SharingAndRetentionSections() {
         <p>
           We use session cookies to keep you signed in, a cookie holding a random number, kept for
           31 days after your last visit to the chat, to count the questions you ask before signing
-          in, and local browser storage to remember preferences such as your theme and to keep
-          recently-touched pools and positions visible while server reads warm up. Your question
-          thread is kept in your browser until you close the tab, sign out or clear it, and is sent
-          with your next question so the answer can follow it.
+          in, and local browser storage to remember choices such as your theme, the order of games,
+          a dismissed install prompt and trades that are still confirming. Your question thread is
+          kept in your browser until you close the tab, sign out or clear it, and is sent with your
+          next question so the answer can follow it.
         </p>
         <p>
           We use no third-party advertising cookies, no analytics pixels, and no session-replay

@@ -14,6 +14,13 @@ import { GRACE_DAYS, SETTLE_HOURS, type Blocker } from "./rules.ts";
 export type DeletionRequest = typeof requests.$inferSelect;
 const OPEN = ["scheduled", "running"];
 
+/** Minutes one pass has a request to itself. No pass can run longer than five. */
+const LEASE_MINUTES = 10;
+const free = or(
+  isNull(requests.checkedAt),
+  lte(requests.checkedAt, sql`now() - make_interval(mins => ${LEASE_MINUTES})`),
+);
+
 /** The account's open request, if it has one. */
 export async function openRequest(db: DB, userId: string): Promise<DeletionRequest | null> {
   const rows = await db
@@ -61,6 +68,7 @@ export async function dueRequests(db: DB, limit: number): Promise<DeletionReques
   const started = await pick(
     and(
       eq(requests.status, "running"),
+      free,
       or(
         isNull(requests.loginDeletedAt),
         lte(requests.loginDeletedAt, sql`now() - make_interval(hours => ${SETTLE_HOURS})`),
@@ -121,6 +129,16 @@ export async function readAccount(db: DB, userId: string): Promise<AccountRecord
   };
 }
 
+/** Take a due request for this pass. @returns false when another pass has it, or it has moved on */
+export async function take(db: DB, request: DeletionRequest): Promise<boolean> {
+  const rows = await db
+    .update(requests)
+    .set({ checkedAt: sql`now()` })
+    .where(and(eq(requests.id, request.id), eq(requests.status, request.status), free))
+    .returning({ id: requests.id });
+  return rows.length > 0;
+}
+
 /** Record why a due deletion could not start. */
 export async function hold(db: DB, id: string, blockers: Blocker[]): Promise<void> {
   await db
@@ -167,10 +185,14 @@ export async function deleteWaitlistRows(db: DB, emails: string[]): Promise<void
 
 /** @param at a moment no later than the login's deletion */
 export async function loginDeleted(db: DB, id: string, at: Date): Promise<void> {
-  await db
+  const rows = await db
     .update(requests)
     .set({ loginDeletedAt: at, lastError: null, checkedAt: sql`now()` })
-    .where(and(eq(requests.id, id), isNull(requests.loginDeletedAt)));
+    .where(
+      and(eq(requests.id, id), eq(requests.status, "running"), isNull(requests.loginDeletedAt)),
+    )
+    .returning({ id: requests.id });
+  if (rows.length === 0) throw new Error("account deletion: the login's deletion was not noted");
 }
 
 /** @param reason a short code; never a message, which could name the person */
@@ -185,8 +207,12 @@ export async function failed(db: DB, id: string, reason: string): Promise<void> 
     .where(eq(requests.id, id));
 }
 
-/** Erase the records and close the request, all or nothing. */
-export async function eraseAndClose(db: DB, id: string): Promise<Record<string, number> | null> {
+/**
+ * Erase the records and close the request, all or nothing.
+ *
+ * @throws when the request is not ready for it
+ */
+export async function eraseAndClose(db: DB, id: string): Promise<Record<string, number>> {
   return db.transaction(async (tx) => {
     const row = (
       await tx
@@ -195,7 +221,7 @@ export async function eraseAndClose(db: DB, id: string): Promise<Record<string, 
         .where(and(eq(requests.id, id), eq(requests.status, "running")))
         .for("update")
     ).at(0);
-    if (!row?.loginDeletedAt) return null;
+    if (!row?.loginDeletedAt) throw new Error("account deletion: not ready to erase");
     const counts = await eraseRecords(tx, {
       userId: row.userId,
       wallets: row.wallets as string[],
