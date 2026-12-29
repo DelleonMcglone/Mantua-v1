@@ -58,3 +58,4 @@ export * from "./override-authorizations.ts";
 export * from "./ops-heartbeats.ts";
 export * from "./model-usage.ts";
 export * from "./simulated-order-events.ts";
+export * from "./guest-questions.ts";

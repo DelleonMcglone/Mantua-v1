@@ -199,6 +199,7 @@ export async function mockApi(
   // Anonymous usage counts (P2): accepted with an empty answer, as the
   // server does. A spec that reads them routes this path itself.
   await page.route("**/api/usage", (route) => route.fulfill({ status: 204, body: "" }));
+  await page.route("**/api/analyze/allowance", (route) => json(route, { limit: 3, remaining: 3 }));
   await page.route("**/api/status", (route) => json(route, status(opts.paused)));
   await page.route("**/api/beta-access", (route) => json(route, { granted: !opts.noBetaAccess }));
   await page.route("**/api/stream/live**", (route) => route.abort());

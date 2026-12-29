@@ -1,13 +1,15 @@
+import { getAccessToken } from "@privy-io/react-auth";
 import { ChatStreamError, streamChatEvents } from "@/lib/chat-stream.ts";
 import { type AgentChatEvent } from "@/features/agent/agent-stream.ts";
+import { guestAllowance } from "./guest-allowance.ts";
 
 /**
  * Client for the read-only research analyst SSE endpoint
  * (`POST /api/analyze/chat`). Same wire format as the wallet agent
  * (`agent-stream.ts`) — each `data:` frame is one `AgentChatEvent` — and,
- * since task 070, the same transport (`lib/chat-stream.ts`). Chat requires
- * login (owner decision 2026-08-18), so the Privy token rides along; prior
- * turns replay as `history`.
+ * since task 070, the same transport (`lib/chat-stream.ts`). A signed-out
+ * visitor has three questions, counted by the server against a cookie that
+ * must be in place before the first; prior turns replay as `history`.
  */
 
 export interface AnalyzeHistoryTurn {
@@ -23,6 +25,7 @@ export async function streamAnalyzeChat(
   onEvent: (event: AgentChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  if ((await getAccessToken()) === null) await guestAllowance();
   await streamChatEvents(
     "/api/analyze/chat",
     {

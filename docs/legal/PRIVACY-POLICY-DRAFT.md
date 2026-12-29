@@ -35,19 +35,20 @@ collect it.**
 
 ## 2. What we collect, why, and how long we keep it
 
-| Category              | What                                                                  | Why                                                                                         | Retention                                                               |
-| --------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Wallet address        | The public address you connect via Privy                              | Required to authenticate API requests, build calldata, and read your on-chain balances      | Until you delete your account or 2 years of inactivity, whichever first |
-| Privy user ID         | The opaque DID Privy issues for your authenticated session            | Required to bind your wallet to server-side records (positions, agent wallet, preferences)  | Same as above                                                           |
-| Transaction records   | Hash, timestamp, action, USD value at submission                      | Power the in-app activity history + portfolio analytics                                     | 2 years                                                                 |
-| Market positions      | Market ID, outcome side, size, entry price                            | Power the portfolio's open-position view and P/L                                            | Until the market settles, then archived for 2 years                     |
-| Hedging strategies    | Trigger, action, size, cap, expiry, arm/execute timestamps            | Run the strategy and give you its audit trail                                               | Until you disarm it, then archived for 1 year                           |
-| Preferences           | Slippage tolerance, hide-small-balances toggle, etc.                  | Persist your settings across sessions                                                       | Until you change them or delete your account                            |
-| Agent wallet metadata | The agent wallet's address and Circle wallet id (custodied by Circle) | Power the agent surface                                                                     | Until you delete the agent wallet or your Mantua account                |
-| Terms acceptances     | Document, version, timestamp                                          | Prove which Terms version you accepted (task 067, G-014)                                    | For as long as the account exists                                       |
-| AI conversations      | Your questions to the analyst/agent, the conversation, market data    | Answer the question / run the agent (sent to the language-model provider; not for training) | Conversation lifetime; audit log entries 1 year                         |
-| Server logs           | IP address, request path, status code, response time                  | Operational health + abuse detection                                                        | 30 days                                                                 |
-| Audit log             | Action attempted, outcome, reason (e.g. slippage rejection)           | Security review + incident postmortems                                                      | 1 year                                                                  |
+| Category              | What                                                                                    | Why                                                                                         | Retention                                                               |
+| --------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Wallet address        | The public address you connect via Privy                                                | Required to authenticate API requests, build calldata, and read your on-chain balances      | Until you delete your account or 2 years of inactivity, whichever first |
+| Privy user ID         | The opaque DID Privy issues for your authenticated session                              | Required to bind your wallet to server-side records (positions, agent wallet, preferences)  | Same as above                                                           |
+| Transaction records   | Hash, timestamp, action, USD value at submission                                        | Power the in-app activity history + portfolio analytics                                     | 2 years                                                                 |
+| Market positions      | Market ID, outcome side, size, entry price                                              | Power the portfolio's open-position view and P/L                                            | Until the market settles, then archived for 2 years                     |
+| Hedging strategies    | Trigger, action, size, cap, expiry, arm/execute timestamps                              | Run the strategy and give you its audit trail                                               | Until you disarm it, then archived for 1 year                           |
+| Preferences           | Slippage tolerance, hide-small-balances toggle, etc.                                    | Persist your settings across sessions                                                       | Until you change them or delete your account                            |
+| Agent wallet metadata | The agent wallet's address and Circle wallet id (custodied by Circle)                   | Power the agent surface                                                                     | Until you delete the agent wallet or your Mantua account                |
+| Terms acceptances     | Document, version, timestamp                                                            | Prove which Terms version you accepted (task 067, G-014)                                    | For as long as the account exists                                       |
+| AI conversations      | Your questions to the analyst/agent, the conversation, market data                      | Answer the question / run the agent (sent to the language-model provider; not for training) | Conversation lifetime; audit log entries 1 year                         |
+| Server logs           | IP address, request path, status code, response time                                    | Operational health + abuse detection                                                        | 30 days                                                                 |
+| Guest question counts | Coded form of the guest cookie and of the IP address, time, outcome. Never the question | Three questions before sign-in; abuse limits                                                | 31 days                                                                 |
+| Audit log             | Action attempted, outcome, reason (e.g. slippage rejection)                             | Security review + incident postmortems                                                      | 1 year                                                                  |
 
 We do **not** collect: your private keys, the contents of your other
 wallets, your real-world identity (we have no KYC), your IP-derived
@@ -108,6 +109,8 @@ Added 2026-09-13 (task 067) — parties the shipped product uses that the
 The Service uses:
 
 - **Privy session cookies** to keep you logged in.
+- **A guest cookie** holding a random number, which counts the questions
+  asked before signing in.
 - **localStorage breadcrumbs** for UX (recently-touched
   pools and positions). These never leave your browser; they're
   used only to make the LP list and Positions tab feel populated

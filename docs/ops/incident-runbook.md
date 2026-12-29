@@ -177,7 +177,7 @@ log; the default assumption is that a key existed.
 
 ## 7. Shared rate-limit store (C-021)
 
-API rate limits (free-analyst quota, auth, oracle, trades) are shared
+API rate limits (auth, oracle, trades) are shared
 across all server instances via Upstash Redis. A lambda recycle no
 longer resets anyone's counters: the limits live in Redis keys
 `mantua:rl:*` with per-window TTLs, not in instance memory.

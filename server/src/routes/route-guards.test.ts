@@ -20,12 +20,17 @@ const GUARDS = [
   "requireResolutionOpsKey",
   "verifyCircleWebhook",
   "verifyFiatWebhook",
-  "freeAnalystQuota",
   "supportQuota",
 ];
 
 /** Deliberately open registrations, each with its reason. */
 const ALLOWLIST: { file: string; path: string; reason: string }[] = [
+  {
+    file: "analyze-chat.ts",
+    path: "/api/analyze/chat",
+    reason:
+      "read-only research; a signed-out visitor is metered in the handler (lib/guest-access): three answered questions, with per-network and overall ceilings, then sign-in",
+  },
   {
     file: "rpc-proxy.ts",
     path: "/api/rpc",

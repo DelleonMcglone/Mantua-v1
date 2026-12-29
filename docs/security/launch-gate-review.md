@@ -89,7 +89,7 @@ dependency upgrade task, not a launch-gate fix.
 `routes/route-guards.test.ts` parses every `routes/*.ts` for `post`,
 `patch`, `put`, and `delete` registrations and requires one of
 `requireAuth`, `requireCronSecret`, `requireOpsAuth`,
-`verifyCircleWebhook`, `verifyFiatWebhook`, or `freeAnalystQuota` ahead of
+`verifyCircleWebhook`, `verifyFiatWebhook`, or `freeAnalystQuota` (since replaced by the guest meter, `lib/guest-access`) ahead of
 the handler. Allowlisted with a reason in the test: `/api/rpc` (a
 read-only JSON-RPC proxy with its own method allowlist), and the Circle
 and fiat webhooks (signature verified inside the handler against the raw
