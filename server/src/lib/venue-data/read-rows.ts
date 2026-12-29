@@ -5,7 +5,7 @@
  * Quarantined rows are never read (D-139 condition 6).
  */
 
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
 import {
@@ -18,9 +18,9 @@ import { venueFeedHeartbeats } from "../../db/schema/venue-data-feed.ts";
 import { VENUE_IDS } from "./model.ts";
 
 /**
- * True for every row. The indexes of these tables begin with the venue, so a
- * read by contract alone goes through the whole table; naming the venues lets
- * it use the index.
+ * True for every row of a venue with an adapter, and only those are stored.
+ * The indexes of these tables begin with the venue, so a read by contract
+ * alone goes through the whole table; naming the venues lets it use the index.
  */
 export const anyVenue = (venue: AnyPgColumn): SQL => inArray(venue, [...VENUE_IDS]);
 
@@ -52,6 +52,47 @@ const isNewest = (t: Rows, at: AnyPgColumn, ids: readonly string[], asOf: Date, 
     from unnest(${sql.param([...VENUE_IDS])}::text[]) as wanted_venue (v)
     cross join unnest(${sql.param([...ids])}::text[]) as wanted_contract (c)
   )`;
+
+/**
+ * The venue's contracts with a usable row received in a window, in contract-id
+ * order. Steps through the index from one contract to the next and asks each
+ * for one row in the window; `select distinct` reads the whole table. A
+ * subquery of a select: Postgres refuses any change to a row in there.
+ */
+export async function contractsInWindow(
+  db: DB,
+  t: typeof venueBookSnapshots | typeof venueTopOfBook,
+  venue: string,
+  from: number,
+  to: number,
+): Promise<string[]> {
+  const first = (after?: SQL) =>
+    sql`(select ${t.contractId} from ${t}
+      where ${and(eq(t.venue, venue), after && sql`${t.contractId} > ${after}`)}
+      order by ${t.contractId} limit 1)`;
+  const listed = sql`(
+    with recursive every (id) as (
+      select ${first()}
+      union all
+      select ${first(sql`every.id`)} from every where every.id is not null
+    )
+    select every.id from every
+    where every.id is not null and exists (
+      select 1 from ${t} where ${and(
+        eq(t.venue, venue),
+        sql`${t.contractId} = every.id`,
+        gte(t.receivedAt, new Date(from)),
+        lte(t.receivedAt, new Date(to)),
+        isNull(t.quarantinedAt),
+      )}
+    )
+  ) as listed`;
+  const rows = await db
+    .select({ id: sql<string>`listed.id` })
+    .from(listed)
+    .orderBy(sql`listed.id`);
+  return rows.map((r) => r.id);
+}
 
 /** numeric column (string) → number, null kept. */
 export const n = (v: string | null): number | null => (v === null ? null : Number(v));

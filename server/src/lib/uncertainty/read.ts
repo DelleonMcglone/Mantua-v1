@@ -10,6 +10,7 @@
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { readOnce } from "../venue-data/read-once.ts";
+import { contractsInWindow } from "../venue-data/read-rows.ts";
 import { noVigProbabilities } from "../../db/schema/odds-snapshots.ts";
 import { venueTopOfBook } from "../../db/schema/venue-data-books.ts";
 import { addPriceSteps, noSteps, priceRiskOf, type PriceRisk, type TopRow } from "./price.ts";
@@ -59,18 +60,13 @@ const inWindow = (venue: string, from: number, to: number) =>
   );
 
 /** The contracts with a top-of-book change in the window, in contract-id order. */
-export async function contractsWithTops(
+export function contractsWithTops(
   db: DB,
   venue: string,
   from: number,
   to: number,
 ): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ c: venueTopOfBook.contractId })
-    .from(venueTopOfBook)
-    .where(inWindow(venue, from, to))
-    .orderBy(asc(venueTopOfBook.contractId));
-  return rows.map((r) => r.c);
+  return contractsInWindow(db, venueTopOfBook, venue, from, to);
 }
 
 /**
