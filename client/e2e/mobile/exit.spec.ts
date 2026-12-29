@@ -78,4 +78,6 @@ test("the phone profile is four tabs, positions first, with a full-height Close"
   expect((await close.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   await profile.getByTestId("profile-tab-account").click();
   await expect(profile.getByTestId("notifications")).toBeVisible();
+  const remove = profile.getByTestId("delete-account").getByRole("button");
+  expect((await remove.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
 });

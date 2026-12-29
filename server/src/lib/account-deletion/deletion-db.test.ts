@@ -1,0 +1,478 @@
+/**
+ * A whole deletion against a real Postgres: two people with a row in every
+ * table that can hold one, of whom one leaves. Needs a migrated throwaway
+ * database (VENUE_TEST_DATABASE_URL); CI has none, so this is local evidence.
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import type { DB } from "../../db/client.ts";
+import * as schema from "../../db/schema/index.ts";
+import { testWipe } from "../test-wipe.ts";
+import { COVERAGE } from "./coverage.ts";
+import { readHoldings, type ChainReads } from "./holdings.ts";
+import type { LinkedAccount } from "./login.ts";
+import { exportDeletions, replayDeletions } from "./replay.ts";
+import type { Holdings } from "./rules.ts";
+import { runDeletions, type DeletionDeps } from "./run.ts";
+import { cancel, openRequest, schedule } from "./store.ts";
+
+const url = process.env["VENUE_TEST_DATABASE_URL"];
+const TABLES = Object.keys(COVERAGE).filter((t) => COVERAGE[t] !== "not_personal");
+const wipe = testWipe(TABLES, { cascade: true });
+
+void describe(
+  "account deletion against Postgres",
+  { skip: !url && "VENUE_TEST_DATABASE_URL not set" },
+  () => {
+    const pool = new pg.Pool({ connectionString: url, max: 6 });
+    const db: DB = drizzle({ client: pool, schema });
+    const q = async <T extends pg.QueryResultRow>(text: string, values: unknown[] = []) =>
+      (await pool.query<T>(text, values)).rows;
+    let lock: pg.PoolClient | null = null;
+    before(async () => {
+      lock = await pool.connect();
+      await lock.query("select pg_advisory_lock(12012)");
+    });
+    beforeEach(() => db.execute(wipe));
+    after(async () => {
+      await db.execute(wipe);
+      await lock?.query("select pg_advisory_unlock(12012)");
+      lock?.release();
+      await pool.end();
+    });
+
+    interface Person {
+      id: string;
+      privy: string;
+      own: string;
+      outside: string;
+      agent: string;
+      email: string;
+      secret: string;
+    }
+    const hex = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+    const person = (n: number): Person => ({
+      id: randomUUID(),
+      privy: `did:privy:person${String(n)}`,
+      own: hex(n * 16 + 10),
+      outside: hex(n * 16 + 11),
+      agent: hex(n * 16 + 12),
+      email: `person${String(n)}@example.test`,
+      secret: `SECRET-${String(n)}`,
+    });
+
+    /** Insert one row, filling whatever the table insists on. Parents are not required. */
+    async function insert(c: pg.PoolClient, table: string, given: Record<string, unknown>) {
+      const cols = await c.query<{ n: string; t: string; len: number | null }>(
+        `SELECT column_name n, data_type t, character_maximum_length len FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = $1 AND is_nullable = 'NO' AND column_default IS NULL`,
+        [table],
+      );
+      const row: Record<string, unknown> = {};
+      for (const { n, t, len } of cols.rows)
+        row[n] =
+          t === "uuid"
+            ? randomUUID()
+            : t === "jsonb"
+              ? "{}"
+              : t.startsWith("timestamp") || t === "date"
+                ? new Date(Date.now() - 86_400_000)
+                : t === "boolean"
+                  ? true
+                  : /int|numeric/.test(t)
+                    ? 1
+                    : randomUUID().slice(0, len ?? 36);
+      Object.assign(row, given);
+      const names = Object.keys(row);
+      await c.query(
+        `INSERT INTO ${table} (${names.map((x) => `"${x}"`).join(",")}) VALUES (${names.map((_, i) => `$${String(i + 1)}`).join(",")})`,
+        Object.values(row),
+      );
+    }
+
+    /** One row for this person in every covered table. */
+    async function seed(p: Person) {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SET LOCAL session_replication_role = replica");
+        const user = { user_id: p.id };
+        const wallet = { wallet_address: p.own };
+        const session = randomUUID();
+        const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+        const rows: Record<string, Record<string, unknown>> = {
+          users: { id: p.id, privy_user_id: p.privy, primary_address: p.own, email: p.email },
+          chat_sessions: { ...user, id: session, title: p.secret },
+          agent_wallets: { ...user, address: p.agent, label: p.secret },
+          age_attestation_events: { ...user, kind: "declined", source: "user" },
+          support_tickets: { ...user, summary: p.secret, transcript: `["${p.secret}"]` },
+          circle_executions: {
+            ...user,
+            wallet_address: p.agent,
+            status: "confirmed",
+            payload: `{"amount":"5","auditContext":{"ipAddress":"${p.secret}"}}`,
+          },
+          mantua_audit_log: {
+            ...wallet,
+            created_at: monthAgo,
+            params: `{"message":"${p.secret}"}`,
+            reason: p.secret,
+            ip_address: "203.0.113.9",
+            user_agent: p.secret,
+          },
+          market_comments: { address: p.outside, body: p.secret, created_at: monthAgo },
+          market_fills: { address: p.own },
+          daily_wallet_spend: { ...wallet, spend_date: "2026-01-01" },
+          waitlist: { email: p.email },
+          activity: { ...user, summary: p.secret },
+          notifications: { ...user, title: p.secret },
+          monitor_alerts: { ...user, title: p.secret },
+          institution_members: { ...user, status: "removed" },
+          custody_destinations: { added_by: p.id },
+          custody_withdrawals: { requested_by: p.id },
+          market_positions: { ...user, ...wallet, side: "yes", entry_price: "0.5" },
+          combos: { ...user, ...wallet, status: "closed" },
+          portfolio_transactions: { ...user, ...wallet },
+          forecasts: user,
+        };
+        for (const table of TABLES) {
+          if (table === "account_deletion_requests") continue;
+          await insert(c, table, rows[table] ?? user).catch((e: unknown) => {
+            throw new Error(`${table}: ${String(e)}`);
+          });
+        }
+        await insert(c, "chat_messages", { session_id: session, content: p.secret });
+        await insert(c, "mantua_audit_log", {
+          ...wallet,
+          tx_hash: "0xabc",
+          created_at: monthAgo,
+          params: '{"amount":"5"}',
+          ip_address: "203.0.113.9",
+        });
+        await c.query("COMMIT");
+      } catch (e) {
+        await c.query("ROLLBACK");
+        throw e;
+      } finally {
+        c.release();
+      }
+    }
+
+    const dump = async () => {
+      const out: Record<string, string[]> = {};
+      for (const t of [...TABLES, "chat_messages"])
+        out[t] = (await q<{ r: string }>(`SELECT t::text r FROM ${t} t`)).map((x) => x.r).sort();
+      return out;
+    };
+    const holding = (out: Record<string, string[]>, needles: string[]) =>
+      Object.entries(out)
+        .filter(([, rows]) => rows.some((r) => needles.some((n) => r.includes(n))))
+        .map(([t]) => t);
+
+    function world(
+      people: Person[],
+      holdings: Holdings | Error = { fundsUsd: 0, openPositions: 0 },
+    ) {
+      const logins = new Map<string, LinkedAccount[]>(
+        people.map((p) => [
+          p.privy,
+          [
+            { type: "email", address: p.email.toUpperCase() },
+            { type: "wallet", address: p.own, connector_type: "embedded" },
+            { type: "wallet", address: p.outside, connector_type: "injected" },
+          ],
+        ]),
+      );
+      const state = { holdings, removeFails: false, asked: [] as string[][] };
+      const deps: DeletionDeps = {
+        login: {
+          accounts: (id) => Promise.resolve(logins.get(id) ?? null),
+          remove: (id) => {
+            if (state.removeFails) return Promise.reject(new Error(`cannot remove ${id}`));
+            logins.delete(id);
+            return Promise.resolve();
+          },
+        },
+        holdings: (_db, wallets) => {
+          state.asked.push([...wallets].sort());
+          return state.holdings instanceof Error
+            ? Promise.reject(state.holdings)
+            : Promise.resolve(state.holdings);
+        },
+        attestations: () => Promise.resolve([]),
+      };
+      return { deps, logins, state };
+    }
+    const makeDue = (p: Person) =>
+      q(
+        "UPDATE account_deletion_requests SET execute_after = now(), checked_at = NULL WHERE user_id = $1",
+        [p.id],
+      );
+    const settle = (p: Person) =>
+      q(
+        "UPDATE account_deletion_requests SET login_deleted_at = now() - interval '26 hours' WHERE user_id = $1",
+        [p.id],
+      );
+
+    void it("removes everything that names or quotes the person, and nothing of anyone else's", async () => {
+      const [a, b] = [person(1), person(2)];
+      await seed(a);
+      await seed(b);
+      const untouched = holding(await dump(), [b.id, b.privy, b.own, b.outside, b.agent, b.secret]);
+      const bRows = async () =>
+        Object.fromEntries(
+          Object.entries(await dump()).map(([t, rows]) => [
+            t,
+            rows.filter((r) =>
+              [b.id, b.privy, b.own, b.outside, b.agent, b.secret, b.email].some((n) =>
+                r.includes(n),
+              ),
+            ),
+          ]),
+        );
+      const beforeB = await bRows();
+      const ledger = `SELECT market_id, tokens_raw, usdc_raw, tx_hash FROM market_fills ORDER BY tx_hash`;
+      const fills = await q(ledger);
+      assert.ok(untouched.length > 20);
+
+      const { deps, logins, state } = world([a, b]);
+      await schedule(db, a.id);
+      assert.deepEqual(await runDeletions(db, deps), {
+        waiting: 0,
+        login_deleted: 0,
+        erased: 0,
+        cancelled: 0,
+        failed: 0,
+      });
+      await makeDue(a);
+      assert.equal((await runDeletions(db, deps)).login_deleted, 1);
+      assert.deepEqual(state.asked, [[a.own, a.agent].sort()]);
+      assert.deepEqual([...logins.keys()], [b.privy]);
+      // The login has gone; the records wait until its last token is dead.
+      assert.equal((await runDeletions(db, deps)).erased, 0);
+      await settle(a);
+      assert.equal((await runDeletions(db, deps)).erased, 1);
+
+      const left = await dump();
+      assert.deepEqual(holding(left, [a.privy, a.email, a.secret, a.email.toUpperCase()]), []);
+      const has = holding(left, [a.id, a.own, a.outside, a.agent]);
+      for (const table of TABLES) {
+        if (COVERAGE[table] === "delete") assert.ok(!has.includes(table), `${table} is deleted`);
+        if (COVERAGE[table] === "keep") assert.ok(has.includes(table), `${table} is kept`);
+      }
+      assert.deepEqual(holding(left, ["203.0.113.9"]), ["mantua_audit_log"]); // b's own row
+      assert.deepEqual(
+        await q(
+          "SELECT params, ip_address, user_agent FROM mantua_audit_log WHERE wallet_address = $1 ORDER BY tx_hash",
+          [a.own],
+        ),
+        [
+          { params: { amount: "5" }, ip_address: null, user_agent: null },
+          { params: {}, ip_address: null, user_agent: null },
+        ],
+      );
+      assert.deepEqual(
+        await q("SELECT payload FROM circle_executions WHERE user_id = $1", [a.id]),
+        [{ payload: { amount: "5" } }],
+      );
+      assert.deepEqual(await q(ledger), fills);
+      assert.deepEqual(await bRows(), beforeB);
+      const [request] = await q(
+        "SELECT status, privy_user_id, wallets FROM account_deletion_requests",
+      );
+      assert.deepEqual(request, { status: "done", privy_user_id: null, wallets: null });
+    });
+
+    void it("waits while money is in the wallets or they cannot be read, and says why", async () => {
+      const a = person(1);
+      await seed(a);
+      const { deps, logins, state } = world([a], { fundsUsd: 12, openPositions: 1 });
+      await schedule(db, a.id);
+      for (const [holdings, blockers] of [
+        [{ fundsUsd: 12, openPositions: 1 }, ["funds", "positions"]],
+        [new Error("rpc down"), ["unreadable"]],
+      ] as const) {
+        state.holdings = holdings;
+        await makeDue(a);
+        assert.equal((await runDeletions(db, deps)).waiting, 1);
+        assert.deepEqual((await openRequest(db, a.id))?.blockers, blockers);
+        assert.equal(logins.size, 1);
+      }
+      // Not hammered: the same request is left alone for an hour.
+      assert.equal((await runDeletions(db, deps)).waiting, 0);
+      state.holdings = { fundsUsd: 0.05, openPositions: 0 };
+      await makeDue(a);
+      assert.equal((await runDeletions(db, deps)).login_deleted, 1);
+    });
+
+    void it("can be cancelled until it starts, and not after", async () => {
+      const a = person(1);
+      await seed(a);
+      const { deps } = world([a]);
+      const first = await schedule(db, a.id);
+      assert.equal((await schedule(db, a.id)).id, first.id);
+      assert.equal(await cancel(db, a.id), true);
+      assert.equal(await cancel(db, a.id), false);
+      assert.equal(await openRequest(db, a.id), null);
+      await schedule(db, a.id);
+      await makeDue(a);
+      await runDeletions(db, deps);
+      assert.equal(await cancel(db, a.id), false);
+      assert.equal((await openRequest(db, a.id))?.status, "running");
+    });
+
+    void it("picks up where a failed run stopped, and keeps no name in the error", async () => {
+      const a = person(1);
+      await seed(a);
+      const { deps, logins, state } = world([a]);
+      await schedule(db, a.id);
+      await makeDue(a);
+      state.removeFails = true;
+      assert.equal((await runDeletions(db, deps)).failed, 1);
+      const stuck = await openRequest(db, a.id);
+      assert.deepEqual(
+        [stuck?.status, stuck?.attempts, stuck?.lastError, stuck?.loginDeletedAt],
+        ["running", 1, "Error", null],
+      );
+      state.removeFails = false;
+      assert.equal((await runDeletions(db, deps)).login_deleted, 1);
+      assert.equal(logins.size, 0);
+    });
+
+    void it("leaves the rows of a new account made with the same outside wallet", async () => {
+      const a = person(1);
+      await seed(a);
+      const { deps } = world([a]);
+      await schedule(db, a.id);
+      await makeDue(a);
+      await runDeletions(db, deps);
+      await settle(a);
+      await q(
+        "INSERT INTO market_comments (provider_event_id, address, body) VALUES ('g', $1, 'back again')",
+        [a.outside],
+      );
+      await q(
+        "INSERT INTO daily_wallet_spend (wallet_address, spend_date, spent_usd) VALUES ($1, current_date + 1, 9)",
+        [a.outside],
+      );
+      await runDeletions(db, deps);
+      assert.deepEqual(await q("SELECT body FROM market_comments"), [{ body: "back again" }]);
+      assert.equal((await q("SELECT 1 FROM daily_wallet_spend")).length, 1);
+    });
+
+    void it("undoes everything when one table fails", async () => {
+      const a = person(1);
+      await seed(a);
+      const { deps } = world([a]);
+      await schedule(db, a.id);
+      await makeDue(a);
+      await runDeletions(db, deps);
+      await settle(a);
+      const before = await dump();
+      await q(
+        `CREATE FUNCTION test_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'no'; END $$ LANGUAGE plpgsql`,
+      );
+      await q(
+        `CREATE TRIGGER test_refuse BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION test_refuse()`,
+      );
+      try {
+        assert.equal((await runDeletions(db, deps)).failed, 1);
+      } finally {
+        await q("DROP FUNCTION test_refuse() CASCADE");
+      }
+      const { account_deletion_requests: _was, ...wasRows } = before;
+      const { account_deletion_requests: _is, ...isRows } = await dump();
+      assert.deepEqual(isRows, wasRows);
+    });
+
+    void it("keeps the guards on alerts, ledger records and fills", async () => {
+      const [a, b] = [person(1), person(2)];
+      await seed(a);
+      await seed(b);
+      for (const t of ["monitor_alerts", "event_alert_settings", "market_fills", "forecasts"])
+        await assert.rejects(q(`DELETE FROM ${t}`), t);
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT set_config('mantua.erasing_user', $1, true)", [a.id]);
+        await c.query("SAVEPOINT s");
+        await assert.rejects(c.query("DELETE FROM monitor_alerts WHERE user_id = $1", [b.id]));
+        await c.query("ROLLBACK TO s");
+        await assert.rejects(
+          c.query("UPDATE monitor_alerts SET title = 'x' WHERE user_id = $1", [a.id]),
+        );
+        await c.query("ROLLBACK TO s");
+        await assert.rejects(c.query("DELETE FROM market_fills"));
+      } finally {
+        await c.query("ROLLBACK");
+        c.release();
+      }
+    });
+
+    void it("repeats the deletion on a restored backup", async () => {
+      const [a, b] = [person(1), person(2)];
+      await seed(a);
+      const { deps } = world([a]);
+      await schedule(db, a.id);
+      await makeDue(a);
+      await runDeletions(db, deps);
+      await settle(a);
+      await runDeletions(db, deps);
+      const list = await exportDeletions(db);
+      assert.ok(!JSON.stringify(list).includes(a.own));
+      await db.execute(wipe);
+      await seed(a);
+      await seed(b);
+      assert.deepEqual(await replayDeletions(db, list), { erased: 1, skipped: 0 });
+      assert.deepEqual(await replayDeletions(db, list), { erased: 0, skipped: 1 });
+      const out = await dump();
+      assert.deepEqual(holding(out, [a.privy]), []);
+      assert.deepEqual(holding(out, [a.secret]), ["market_comments"]); // see the runbook
+      assert.ok(holding(out, [b.secret]).length > 5);
+    });
+
+    void it("counts what the wallets hold, and never reads a failure as empty", async () => {
+      const wallet = hex(77);
+      const c = await pool.connect();
+      await c.query("SET session_replication_role = replica");
+      await c.query("DELETE FROM markets WHERE market_id IN ('won', 'lost', 'old')");
+      const [won, lost, old] = [hex(501), hex(502), hex(503)];
+      for (const [id, yes] of [
+        ["won", won],
+        ["lost", lost],
+        ["old", old],
+      ] as const) {
+        await c.query(
+          `INSERT INTO markets (market_id, event_id, outcome_index, yes_token, no_token) VALUES ($1, $2, 0, $3, $4)`,
+          [id, randomUUID(), yes, hex(999)],
+        );
+        await insert(c, "market_positions", {
+          user_id: randomUUID(),
+          market_id: id,
+          wallet_address: wallet,
+          side: "yes",
+          entry_price: "0.5",
+          settlement_price: id === "lost" ? "0" : null,
+        });
+      }
+      await c.query("SET session_replication_role = origin");
+      c.release();
+      const reads = (balances: Record<string, bigint | Error>): ChainReads => ({
+        balanceOf: (token) => {
+          const v = balances[token.toLowerCase()] ?? 0n;
+          return v instanceof Error ? Promise.reject(v) : Promise.resolve(v);
+        },
+        hasCode: (address) => Promise.resolve(address !== old),
+      });
+      const held = { [won]: 5n, [lost]: 5n, [old]: new Error("no contract") };
+      assert.deepEqual(await readHoldings(db, [wallet], reads(held)), {
+        fundsUsd: 0,
+        openPositions: 1,
+      });
+      await assert.rejects(readHoldings(db, [wallet], reads({ ...held, [won]: new Error("rpc") })));
+    });
+  },
+);

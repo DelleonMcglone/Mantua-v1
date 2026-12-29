@@ -2,6 +2,7 @@ import { mayTrainOn, SHADOW_ELO_TRAINING_SOURCES } from "../lib/data-sources/tra
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
+import { runDeletions } from "../lib/account-deletion/run.ts";
 import { recordScheduleShadow } from "../lib/forecast/schedule-elo/shadow.ts";
 import { pruneGuestQuestions } from "../lib/guest-access/meter.ts";
 import { logger } from "../lib/logger.ts";
@@ -35,7 +36,8 @@ const standingsFeed = new EspnStandingsFeed();
  * Read-only for money: no signer, no market creation, no settlement, no
  * price. It stores games and seasons, records the schedule leagues' shadow
  * forecasts when the owner's switch is on, and sends the kickoff and final
- * alerts of a game someone holds a position in (D-183), so the kill switch
+ * alerts of a game someone holds a position in (D-183). It also carries out
+ * the account deletions that are due (D-191). So the kill switch
  * (which exempts read-only crons) leaves it running. GET because Vercel
  * Cron uses GET; guarded by the shared cron secret.
  */
@@ -98,6 +100,11 @@ cronScheduleSyncRouter.get(
     await pruneGuestQuestions(db).catch((err: unknown) => {
       logger.error({ err }, "schedule-sync: guest question counts were not pruned");
     });
+    // Account deletions whose waiting period is over (D-191), a few a pass.
+    const deletions = await runDeletions(db).catch((err: unknown) => {
+      logger.error({ err }, "schedule-sync: account deletions did not run");
+      return undefined;
+    });
     // A partial run still stored the leagues that answered; only a pass
     // where every league failed is an error for the scheduler to see.
     const total = run.results.length + failed;
@@ -107,6 +114,7 @@ cronScheduleSyncRouter.get(
       gameAlerts: store.sent(),
       ...(standings ? { standings } : {}),
       ...(shadow ? { shadowModels: shadow } : {}),
+      ...(deletions ? { deletions } : {}),
     });
   },
 );

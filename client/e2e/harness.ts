@@ -10,7 +10,15 @@ import {
   scheduleSlate,
   TEAMS,
 } from "./fixtures-schedule.ts";
-import { TERMS_VERSION, discover, livePrices, portfolio, slate, status } from "./fixtures.ts";
+import {
+  TERMS_VERSION,
+  PRIVACY_VERSION,
+  discover,
+  livePrices,
+  portfolio,
+  slate,
+  status,
+} from "./fixtures.ts";
 import { calldata, quote } from "./fixtures-trade.ts";
 import {
   analysisRead,
@@ -264,7 +272,7 @@ export async function mockApi(
     ageThreshold: 18,
     attestationVersion: "2026-12-23",
     termsVersion: TERMS_VERSION,
-    privacyVersion: TERMS_VERSION,
+    privacyVersion: PRIVACY_VERSION,
   };
   await page.route("**/api/eligibility", (route) => {
     if (opts.eligibilityDown) return json(route, { error: "down", code: "INTERNAL" }, 500);
@@ -308,6 +316,9 @@ export async function mockApi(
     state.attestation = "valid";
     return json(route, { ok: true, state: "valid", required }, 201);
   });
+  await page.route("**/api/account/deletion", (route) =>
+    json(route, { graceDays: 14, request: null }),
+  );
   await page.route("**/api/legal/acceptance", (route) => {
     if (route.request().method() === "POST") {
       state.termsAccepted = true;

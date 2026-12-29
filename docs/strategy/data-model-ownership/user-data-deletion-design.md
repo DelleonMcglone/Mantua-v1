@@ -1,7 +1,25 @@
 # User data deletion: design (D-191 item 6, E-6)
 
-Design only. Nothing here is built. D-191 item 6 makes user data deletion
-a requirement for general public launch readiness.
+Built on 2026-12-29 (D-202) in `server/src/lib/account-deletion`. The
+sections below are the design as written before the build. It differs in
+these ways:
+
+- The `users` row is kept as an anonymous placeholder instead of being
+  deleted, so trade records keep their parent and no ledger guard changes.
+- Trade, transaction and position records are kept. The design deleted
+  those that cascade.
+- The person cancels with a button. Signing in does not cancel.
+- The login is deleted first and the records 25 hours later, so an access
+  token that outlives its login cannot recreate the account.
+- `forecasts` keep the random account id. It leads only to the placeholder.
+- The two alert tables accept a delete only for the account being erased,
+  through their own trigger. The operator's rows still refuse every delete.
+- The app has no command to erase an account for someone who writes in.
+  Support asks them to use the profile page. An account under review needs
+  an engineer.
+
+D-191 item 6 makes user data deletion a requirement for general public
+launch readiness.
 
 ## Today
 

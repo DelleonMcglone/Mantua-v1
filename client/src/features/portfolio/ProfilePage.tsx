@@ -7,6 +7,7 @@ import { SettledPositionsSection } from "./EconomicsSections.tsx";
 import { ProfileWalletSection } from "./ProfileWalletSection.tsx";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
 import { NotificationSettings } from "@/features/notifications/NotificationSettings.tsx";
+import { DeleteAccountSection } from "@/features/account/DeleteAccountSection.tsx";
 import { PanelHeader } from "@/components/shell/PanelHeader.tsx";
 import { PanelSubHeader } from "@/components/shell/PanelSubHeader.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -94,6 +95,7 @@ export function ProfilePage({
         <Button variant="ghost" size="sm" className="mt-4 w-full" onClick={onLogout}>
           <LogOut className="mr-1.5 h-3.5 w-3.5" /> Log out
         </Button>
+        <DeleteAccountSection />
       </div>
     </>
   );

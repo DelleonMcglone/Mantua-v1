@@ -6,9 +6,12 @@ import { CONTACT_EMAIL } from "@/lib/contact.ts";
 /** The legal documents reachable from the home-page footer. */
 export type LegalDoc = "privacy" | "terms" | "integrity";
 
-/** Shown at the top of each policy. Bump when the text changes
- *  materially. */
+/** Shown at the top of the Terms and Market Integrity policy. Bump when
+ *  their text changes materially. */
 export const EFFECTIVE_DATE = "October 2, 2026";
+
+/** The Privacy Policy changes on its own; matches `PRIVACY_VERSION`. */
+export const PRIVACY_EFFECTIVE_DATE = "December 29, 2026";
 
 /** Governing law for the Terms. Set to Delaware on the basis that the
  *  operating entity is established there — re-check if that changes. The
@@ -18,6 +21,8 @@ export const GOVERNING_LAW = "the State of Delaware, United States";
 
 interface Props {
   title: string;
+  /** When this document took effect, if not with the others. */
+  effective?: string;
   /** Lead paragraph under the title. */
   intro: ReactNode;
   children: ReactNode;
@@ -36,7 +41,14 @@ interface Props {
  * this product. None has been reviewed by counsel — treat the copy as a
  * starting point, not a cleared legal document.
  */
-export function LegalPage({ title, intro, children, onBack, onLaunch }: Props) {
+export function LegalPage({
+  title,
+  effective = EFFECTIVE_DATE,
+  intro,
+  children,
+  onBack,
+  onLaunch,
+}: Props) {
   return (
     <div className="min-h-screen bg-bg text-text flex flex-col">
       <SiteHeader onLogoClick={onBack} onLaunch={onLaunch} />
@@ -51,7 +63,7 @@ export function LegalPage({ title, intro, children, onBack, onLaunch }: Props) {
         </button>
 
         <h1 className="mt-6 text-3xl sm:text-4xl font-bold tracking-tight">{title}</h1>
-        <p className="mt-3 text-[13px] text-text-mute">Effective {EFFECTIVE_DATE}</p>
+        <p className="mt-3 text-[13px] text-text-mute">Effective {effective}</p>
 
         <div className="mt-8 text-[14px] leading-relaxed text-text-dim">{intro}</div>
 

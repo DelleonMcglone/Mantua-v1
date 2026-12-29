@@ -11,7 +11,7 @@
 /** Mirrors `AGE_ATTESTATION_VERSION` in `server/src/lib/eligibility/attestation.ts`. */
 export const AGE_ATTESTATION_VERSION = "2026-12-23";
 /** Mirrors `PRIVACY_VERSION` in `server/src/lib/legal.ts`. */
-export const PRIVACY_VERSION = "2026-10-02";
+export const PRIVACY_VERSION = "2026-12-29";
 
 /** The spec's wording, verbatim. The age is filled from what the server requires. */
 export const ageStatement = (age: number): string =>

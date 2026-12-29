@@ -6,6 +6,7 @@
 const NOW_MS = Date.now();
 const NOW = Math.floor(NOW_MS / 1000);
 export const TERMS_VERSION = "2026-10-02";
+export const PRIVACY_VERSION = "2026-12-29";
 
 /**
  * The viewer's LOCAL calendar day, in epoch seconds. The home board, the

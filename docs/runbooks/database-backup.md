@@ -382,3 +382,20 @@ read, the alert fires rather than staying quiet.
 
 Set `DB_BACKUP` to 0 or delete it. Existing objects stay until their
 lifecycle rule removes them.
+
+## Deleted accounts and a restore
+
+A restored backup brings back accounts deleted since it was taken. Before
+opening the restored database to users:
+
+1. From the current database, if it can still be read:
+   `npx tsx server/src/scripts/account-deletions-replay.ts export > deletions.json`
+2. Restore, and run the migrations.
+3. On the restored database:
+   `npx tsx server/src/scripts/account-deletions-replay.ts apply deletions.json`
+
+The file holds random account ids and times, not names or addresses. Save a
+copy on a schedule once real backups run, because a lost database cannot be
+exported. Two things a replay cannot find, because nothing in the database
+ties them to the account once the login is gone: comments made from an
+outside wallet that never traded, and a waitlist email.

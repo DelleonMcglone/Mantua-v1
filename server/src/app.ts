@@ -28,6 +28,7 @@ import { pushRouter } from "./routes/push.ts";
 import { notificationsRouter } from "./routes/notifications.ts";
 import { marketDiscoverRouter } from "./routes/market-discover.ts";
 import { legalRouter } from "./routes/legal.ts";
+import { accountDeletionRouter } from "./routes/account-deletion.ts";
 import { eligibilityRouter } from "./routes/eligibility.ts";
 import { opsEligibilityRouter } from "./routes/ops-eligibility.ts";
 import { marketRedeemRouter } from "./routes/market-redeem.ts";
@@ -164,6 +165,7 @@ app.use(legalRouter);
 // policy and the eligibility read. Nothing on the trading paths calls the
 // eligibility service yet.
 app.use(eligibilityRouter);
+app.use(accountDeletionRouter);
 app.use(opsEligibilityRouter);
 app.use(cspReportRouter);
 app.use(waitlistRouter);
