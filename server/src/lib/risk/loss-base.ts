@@ -9,10 +9,10 @@
 
 import type { DB } from "../../db/client.ts";
 import { replacementsOf } from "../ledger/archived.ts";
-import { ledgerAt } from "../ledger/read.ts";
 import type { AccountType, LedgerEvent } from "../ledger/types.ts";
 import { FLOWS } from "../pnl/account-pnl.ts";
 import { micro, num, type Micro } from "../pnl/dec.ts";
+import { pnlReads, type PnlReads } from "../pnl/inputs-read.ts";
 import { effective } from "../pnl/lots.ts";
 
 /**
@@ -47,15 +47,17 @@ export function openingMoney(
  * @param type paper or live
  * @param period the period's start and end
  * @param startCapital the capital at the period's start (Task 023)
+ * @param reads the run's reads, when it asks for more than this
  */
 export async function lossBase(
   db: DB,
   type: AccountType,
   period: { start: number; end: number },
   startCapital: number,
+  reads: PnlReads = pnlReads(db, type),
 ): Promise<number> {
   if (startCapital > 0) return startCapital;
-  const { events } = await ledgerAt(db, type, period.end);
+  const { events } = await reads.ledger(period.end);
   const replaced = await replacementsOf(db, type);
   return openingMoney([...events.values()].flat(), period.start, period.end, replaced);
 }

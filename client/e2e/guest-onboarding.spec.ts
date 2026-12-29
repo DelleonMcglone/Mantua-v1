@@ -44,6 +44,10 @@ async function ask(page: Page, text: string) {
 const notice = (page: Page) => page.getByTestId("guest-notice");
 const gate = (page: Page) => page.getByTestId("eligibility-gate");
 
+/** The app has read the signed-in account's standing and found it confirmed. */
+const recognised = (page: Page) =>
+  expect.poll(() => page.evaluate(() => localStorage.getItem("mantua:attested"))).not.toBeNull();
+
 async function confirmAge(page: Page) {
   await page.getByTestId("confirm-age").check();
   await page.getByTestId("confirm-terms").check();
@@ -134,6 +138,7 @@ test("a returning user is not asked again, on a new browser or on the same one",
   await page.getByRole("button", { name: /google/i }).click();
   await expect(logIn).toHaveCount(0);
   await expect(gate(page)).toHaveCount(0);
+  await recognised(page);
   await page.evaluate(() => window.__mantuaE2E?.logout());
   await logIn.click();
   await expect(page.getByText("Log in or sign up")).toBeVisible();
@@ -327,6 +332,7 @@ test("the login does not show the last person's email address", async ({ page })
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("6-digit code").fill("123456");
   await page.getByRole("button", { name: "Verify" }).click();
+  await recognised(page);
   await logout(page);
   await logIn(page).click();
   await expect(google(page)).toBeVisible();

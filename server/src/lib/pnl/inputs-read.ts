@@ -17,7 +17,7 @@ import { getSpec } from "../contract-spec/store.ts";
 import { markKey, type LastExit } from "../ledger/mark.ts";
 import { lastExitAt, marksAt } from "../ledger/mark-read.ts";
 import { held, positionsAt } from "../ledger/positions.ts";
-import { contractInfo, ledgerAt } from "../ledger/read.ts";
+import { contractInfo, ledgerAt, ledgerRows } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import type { Facts } from "../trade-quality/types.ts";
 import type { AccountInput } from "./account-pnl.ts";
@@ -58,18 +58,35 @@ async function storedPayoutsAt(db: DB, ids: readonly string[], asOf: number) {
   return new Map(rows.map((r) => [r.id, Number(r.payout)]));
 }
 
+/** What the P&L needs of the ledger whatever the as_of: its rows, the contract mapping and the linked calls. */
+async function sharedRows(db: DB, type: AccountType) {
+  const rows = await ledgerRows(db, type);
+  const all = [...rows.events.values()].flat();
+  return {
+    rows,
+    info: await contractInfo(db, rows.ids),
+    calls: await callsOf(db, [...new Set(all.flatMap((e) => e.links?.callId ?? []))]),
+  };
+}
+type Shared = Awaited<ReturnType<typeof sharedRows>>;
+
 /**
  * @param db the Drizzle client
  * @param type paper or live
  * @param asOf unix ms
  * @param method the lot method
+ * @param shared the ledger, when the caller has read it for other times too
  * @returns one input per account of that type, with the contract mapping, the linked calls and the accounts archived at as_of
  */
-export async function accountInputs(db: DB, type: AccountType, asOf: number, method: LotMethod) {
-  const l = await ledgerAt(db, type, asOf);
-  const info = await contractInfo(db, l.ids);
-  const all = [...l.events.values()].flat();
-  const calls = await callsOf(db, [...new Set(all.flatMap((e) => e.links?.callId ?? []))]);
+export async function accountInputs(
+  db: DB,
+  type: AccountType,
+  asOf: number,
+  method: LotMethod,
+  shared?: Shared,
+) {
+  const { rows, info, calls } = shared ?? (await sharedRows(db, type));
+  const l = await ledgerAt(db, type, asOf, rows);
   const decisionMid = new Map(
     [...calls].flatMap(([id, c]) => (c.mid === null ? [] : [[id, c.mid] as [number, number]])),
   );
@@ -127,4 +144,34 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
     });
   }
   return { inputs, info, calls, archived: l.archived };
+}
+
+/** The reads of one run over many times: each made once, however many of its figures need it. */
+export interface PnlReads {
+  ledger: (asOf: number) => ReturnType<typeof ledgerAt>;
+  inputs: (asOf: number, method: LotMethod) => ReturnType<typeof accountInputs>;
+}
+
+/**
+ * One run's reads. The ledger is read once, so every time the run asks about
+ * is taken from the same events; the marks, results and payouts are read once
+ * per as_of. Kept for the run alone: a new run reads everything again.
+ * @param db the Drizzle client
+ * @param type paper or live
+ */
+export function pnlReads(db: DB, type: AccountType): PnlReads {
+  let shared: Promise<Shared> | null = null;
+  const rows = () => (shared ??= sharedRows(db, type));
+  const inputs = new Map<string, ReturnType<typeof accountInputs>>();
+  return {
+    ledger: async (asOf) => ledgerAt(db, type, asOf, (await rows()).rows),
+    inputs: (asOf, method) => {
+      const key = `${method}:${String(asOf)}`;
+      const known = inputs.get(key);
+      if (known) return known;
+      const read = rows().then((s) => accountInputs(db, type, asOf, method, s));
+      inputs.set(key, read);
+      return read;
+    },
+  };
 }

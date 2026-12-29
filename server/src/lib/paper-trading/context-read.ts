@@ -41,6 +41,8 @@ const known = (f: Field<number> | undefined): Micro | null =>
  * @param t the placement time
  * @param mode live paper or replay
  * @param asOf when to read the accounts and orders at: `t`, or later when newer ones are recorded
+ * @param riskRead the risk status at `t` when the caller has just read it (null: that read failed); an
+ *   order being placed never passes it, so placement always reads its own
  */
 export async function preTradeContext(
   db: DB,
@@ -49,6 +51,7 @@ export async function preTradeContext(
   t: number,
   mode: Mode,
   asOf: number = t,
+  riskRead?: RiskRead | null,
 ): Promise<PreTradeContext> {
   const spec = await getSpec(db, o.contractId, t);
   const status = (await latestStatuses(db, [o.contractId], new Date(t))).at(0)?.status ?? null;
@@ -81,7 +84,7 @@ export async function preTradeContext(
     status: status as ContractStatus | null,
     book,
     fees,
-    risk: buy ? await riskOf(db, t) : [],
+    risk: buy ? (riskRead === undefined ? await riskOf(db, t) : responsesOf(riskRead)) : [],
     exposure: buy
       ? await exposureOf(db, venue, o, t, asOf, book ? priceOf(o, book, fees, t) : null)
       : { ok: true, reasons: [] },
@@ -89,10 +92,16 @@ export async function preTradeContext(
   };
 }
 
+type RiskRead = Pick<Awaited<ReturnType<typeof riskStatusAt>>, "responses">;
+/** No status read is null, which the checks treat as a rejection. */
+const responsesOf = (s: RiskRead | null): PreTradeContext["risk"] =>
+  s?.responses.map((r) => ({ response: r.response, because: r.because })) ?? null;
+
 async function riskOf(db: DB, t: number): Promise<PreTradeContext["risk"]> {
   try {
-    const s = await db.transaction((tx) => riskStatusAt(tx as unknown as DB, "paper", t, t));
-    return s.responses.map((r) => ({ response: r.response, because: r.because }));
+    return responsesOf(
+      await db.transaction((tx) => riskStatusAt(tx as unknown as DB, "paper", t, t)),
+    );
   } catch {
     return null;
   }

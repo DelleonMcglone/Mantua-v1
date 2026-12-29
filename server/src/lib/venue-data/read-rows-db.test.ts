@@ -13,6 +13,7 @@ import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
 import {
+  contractsInWindow,
   latestBook,
   latestStats,
   latestStatuses,
@@ -23,7 +24,7 @@ import {
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const T = Date.parse("2026-12-20T00:00:00Z");
-const IDS = ["rr-1", "rr-2", "rr-3", "rr-none"];
+const IDS = ["rr-1", "rr-2", "rr-3", "rr-poly", "rr-kalshi", "rr-none"];
 const TABLES = [
   "venue_book_snapshots",
   "venue_top_of_book",
@@ -55,8 +56,11 @@ void describe(
                jsonb_build_array(jsonb_build_array((0.5 + (i % 7) / 100.0)::text, '10')), '2026-11-21',
                case when i % 5 = 0 then ts end
         from unnest(array['polymarket', 'kalshi']) v, unnest(array['rest', 'stream']) s,
-             unnest(array['rr-1', 'rr-2', 'rr-3']) c, generate_series(1, 60) i,
-             lateral (select to_timestamp(${T / 1000}::float8) + make_interval(mins => i) as ts) x`);
+             unnest(array['rr-1', 'rr-2', 'rr-3', 'rr-poly', 'rr-kalshi']) c, generate_series(1, 60) i,
+             lateral (select to_timestamp(${T / 1000}::float8) + make_interval(mins => i) as ts) x
+        -- one venue only, and one contract whose newest rows change venue half way
+        where not (c = 'rr-poly' and v = 'kalshi') and not (c = 'rr-kalshi' and v = 'polymarket')
+          and not (c = 'rr-2' and v = case when i <= 30 then 'kalshi' else 'polymarket' end)`);
       await db.execute(sql`
         insert into venue_book_snapshots
           (venue, contract_id, market_id, venue_ts, received_at, source, bids, asks, terms_effective_date)
@@ -93,6 +97,43 @@ void describe(
         where contract_id = 'rr-2' and quarantined_at is null
           and received_at > ${from} and received_at <= ${to}`);
       assert.equal(await lowestAsk(db, "rr-2", from, to), Number(all.rows[0]?.p));
+      for (const id of ["rr-poly", "rr-kalshi"])
+        assert.notEqual(await lowestAsk(db, id, from, to), null, id);
+    });
+    void it("lists a venue's contracts with a usable row in a window, without reading the table", async () => {
+      const seen: [string, unknown[]][] = [];
+      const spy = drizzle({
+        client: pool,
+        schema,
+        logger: { logQuery: (q, p) => seen.push([q, p]) },
+      });
+      const t = schema.venueBookSnapshots;
+      for (const venue of ["polymarket", "kalshi", "nobody"])
+        for (const [a, b] of [
+          [0, 90],
+          [4, 6],
+          [5, 5],
+          [31, 31],
+          [700, 800],
+        ] as const) {
+          const [from, to] = [T + a * 60_000, T + b * 60_000];
+          const all = await db.execute<{ id: string }>(sql`
+            select distinct contract_id id from venue_book_snapshots
+            where venue = ${venue} and received_at between ${new Date(from)} and ${new Date(to)}
+              and quarantined_at is null order by 1`);
+          assert.deepEqual(
+            await contractsInWindow(spy, t, venue, from, to),
+            all.rows.map((r) => r.id),
+            `${venue} ${String(a)}-${String(b)}`,
+          );
+        }
+      const [text, params] = seen[0] ?? ["", []];
+      const plan = await pool.query<{ "QUERY PLAN": string }>(
+        `explain ${text}`,
+        params.map((p) => (p instanceof Date ? p.toISOString() : p)),
+      );
+      const lines = plan.rows.map((r) => r["QUERY PLAN"]).join("\n");
+      assert.doesNotMatch(lines, /Seq Scan on venue_/, lines);
     });
     void it("no read goes through a whole table", async () => {
       const at = new Date(T + 90 * 60_000);
