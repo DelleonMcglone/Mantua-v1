@@ -43,6 +43,7 @@ import { problemHints } from "../assistant/problem-hints.ts";
 import { ruleProblems } from "../assistant/rules.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
 import { CLEARED_NFL_TOOLS } from "../cleared/nfl-read.ts";
+import { executeResearchTool, LEAGUE_READ_NAMES, RESEARCH_TOOLS } from "../research-chat.ts";
 import { CARDS_ONLY, DECLINED, NO_CARDS } from "../home-chat/run.ts";
 import { homeClock } from "../home-chat/prompt.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
@@ -109,6 +110,8 @@ export interface SportsAgentDeps extends Omit<AgentLoopDeps, "client" | "loadHis
   names?: (...values: readonly unknown[]) => Promise<NamedGame[]>;
   /** The reads on cleared data. */
   research?: (name: string, input: unknown, now: number) => Promise<unknown>;
+  /** The reads on leagues other than the NFL (`research-chat.ts`). */
+  leagueRead?: (name: string, input: Record<string, unknown>) => Promise<unknown>;
   record?: (withheld: readonly WithheldTool[], now: number) => void;
   now?: () => number;
 }
@@ -139,6 +142,15 @@ type ToolResultEvent = Extract<AgentChatEvent, { type: "tool_result" }> & {
 type Step = StoredTurn["steps"][number];
 
 const cleared = (name: string) => CLEARED_NFL_TOOLS.find((t) => t.name === name);
+/**
+ * The home chat's reads on leagues other than the NFL, offered here too: the
+ * agent's own reads know the NFL alone. One the agent already has under the
+ * same name stays the agent's.
+ */
+const LEAGUE_READS = RESEARCH_TOOLS.filter(
+  (t) => LEAGUE_READ_NAMES.includes(t.name) && !TOOLS.some((own) => own.name === t.name),
+);
+const isLeagueRead = (name: string): boolean => LEAGUE_READS.some((t) => t.name === name);
 const readCleared = (name: string, input: unknown, now: number): Promise<unknown> => {
   const tool = cleared(name);
   if (tool === undefined) throw new Error(`no such read: ${name}`);
@@ -157,6 +169,7 @@ export async function* runSportsAgent(
   const audit = deps.audit ?? auditChatToolCall;
   const persist = deps.persist ?? persistMessage;
   const research = deps.research ?? readCleared;
+  const leagueRead = deps.leagueRead ?? executeResearchTool;
   const { client: given, usage: _usage, ...shared } = deps;
 
   const opened = await openAgentTurn(params, shared);
@@ -197,7 +210,7 @@ export async function* runSportsAgent(
 
   /** What the tool is run with, from what the model wrote and what the user confirmed. */
   const resolved = async (name: string, raw: Record<string, unknown>) => {
-    if (cleared(name) !== undefined) return raw;
+    if (cleared(name) !== undefined || isLeagueRead(name)) return raw;
     const c = ctx.confirmation;
     if (c?.preview.tool === name && raw["confirmationId"] === c.confirmationId) {
       const args = confirmedArgs(c, session.steps);
@@ -242,9 +255,11 @@ export async function* runSportsAgent(
             throw new Error("This took too long, so nothing was done. Please ask again.");
           began = true;
           const data =
-            cleared(name) === undefined
-              ? await execute(privyUserId, walletAddress, name, args, message, chainId, ctx)
-              : await research(name, args, now());
+            cleared(name) !== undefined
+              ? await research(name, args, now())
+              : isLeagueRead(name)
+                ? await leagueRead(name, args)
+                : await execute(privyUserId, walletAddress, name, args, message, chainId, ctx);
           kept({ ok: true, data });
           steps.push({ tool: name, args: raw, ok: true, data });
           open.delete(resultId);
@@ -306,6 +321,9 @@ export async function* runSportsAgent(
     }),
     ...TOOLS.filter((t) => t.name !== "mantua_social_posts" || socialConnected()).map((t) =>
       neutral(specOf(t)),
+    ),
+    ...LEAGUE_READS.map((t) =>
+      neutral({ name: t.name, description: t.description ?? "", inputSchema: t.input_schema }),
     ),
   ];
 

@@ -141,6 +141,7 @@ void describe("teams", () => {
   });
   void it("never reads an empty injury feed as good health", () => {
     has("get_player_injury_status", "Sam Vale | QB | Questionable | ankle | Dec 9, 2026");
+    has("get_league_injuries", "Jo Reed | F | Day to day | Knee | Dec 9, 2026");
     const empty = { status: "ok", team: { name: "Harbor Gulls" }, openInjuries: [] };
     assert.match(seen(cardOf("get_player_injury_status", empty)), /No open injury reports/);
     assert.match(

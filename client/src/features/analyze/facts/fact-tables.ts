@@ -72,6 +72,7 @@ const FACTS: Readonly<Partial<Record<string, FactReader>>> = {
   get_nfl_schedule: { title: "NFL schedule", read: nflSchedule },
   get_league_schedule: { title: "Schedule", read: leagueSchedule },
   get_league_standings: { title: "Standings", read: leagueStandings },
+  get_league_injuries: { title: "Injuries", read: injuryStatus },
   get_featured_matchup: { title: "Featured matchup", read: featuredMatchup },
   get_today_across_leagues: { title: "Today's games by league", read: todayAcrossLeagues },
   get_game: { title: "Game", read: oneGame },

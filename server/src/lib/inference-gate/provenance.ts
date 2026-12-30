@@ -118,6 +118,7 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
 
   // ── Home chat (lib/research-chat.ts) ──────────────────────────────────
   get_featured_matchup: [ESPN, ODDS],
+  get_league_injuries: [ESPN],
   get_league_schedule: [ESPN],
   get_league_standings: [ESPN],
   get_nfl_schedule: [ESPN, SR],
