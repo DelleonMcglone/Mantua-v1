@@ -82,7 +82,7 @@ test("a chart's prompt asks its question like typing it, and only the latest rep
   await expect(chips).toHaveCount(3);
   // A screen reader hears the label first, then the whole question.
   const line = page.getByRole("button", {
-    name: "How has the line moved?. Asks: How has the line moved for Dallas Cowboys at Philadelphia Eagles?",
+    name: "How has the line moved?. Asks: How has the line moved for the Dallas Cowboys game?",
   });
   await expect(line).toHaveText("How has the line moved?");
   await line.click();
@@ -90,12 +90,10 @@ test("a chart's prompt asks its question like typing it, and only the latest rep
     .poll(() => asked)
     .toEqual([
       "analyze the Eagles and Cowboys",
-      "How has the line moved for Dallas Cowboys at Philadelphia Eagles?",
+      "How has the line moved for the Dallas Cowboys game?",
     ]);
   // The question appears in the thread as the reader's own.
-  await expect(
-    page.getByText("How has the line moved for Dallas Cowboys at Philadelphia Eagles?"),
-  ).toBeVisible();
+  await expect(page.getByText("How has the line moved for the Dallas Cowboys game?")).toBeVisible();
   // Two replies now; only the latest offers prompts (three, not six), and not the one just asked.
   await expect(page.locator('[data-testid="viz-matchup_probability"]')).toHaveCount(2);
   await expect(page.getByTestId("chart-follow-ups")).toHaveCount(1);

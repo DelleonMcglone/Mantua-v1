@@ -181,12 +181,17 @@ async function marketLeagues(): Promise<ReadonlySet<string>> {
 
 /** The analyst's tools: its own, plus the free sports reads shared with the agent. */
 const TOOLS: Anthropic.Tool[] = [...BASE_TOOLS, ...analystSportsTools()];
+/** The same reads, for the home chat on the shared loop (`home-chat/run.ts`). */
+export const RESEARCH_TOOLS: readonly Anthropic.Tool[] = TOOLS;
 
 /** SEC-013 — every home-chat tool, for the untrusted-boundary classification test. */
 export const ANALYST_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
 
 /** Execute one read-only tool call. Throws surface to the caller as tool errors. */
-async function executeTool(name: string, input: Record<string, unknown>): Promise<unknown> {
+export async function executeResearchTool(
+  name: string,
+  input: Record<string, unknown>,
+): Promise<unknown> {
   const shared = runAnalystSportsTool(name, input);
   if (shared !== undefined) return await shared;
   switch (name) {
@@ -243,7 +248,7 @@ export async function* runResearchChat(
   deps: ResearchChatDeps = {},
 ): AsyncGenerator<AgentChatEvent> {
   const client = (deps.client ?? getAnthropic)();
-  const runTool = deps.executeTool ?? executeTool;
+  const runTool = deps.executeTool ?? executeResearchTool;
 
   const messages: Anthropic.MessageParam[] = [
     ...(params.history ?? []).map(

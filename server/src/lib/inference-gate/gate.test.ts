@@ -114,18 +114,24 @@ void test("registry: each category is authorized on its own", () => {
   assert.equal(permissionFor("kalshi", "simulation"), "unverified");
 });
 
-void test("registry: no source is authorized for any external destination (D-191)", () => {
-  for (const s of DATA_SOURCES)
-    for (const d of INFERENCE_DESTINATIONS)
-      assert.equal(isAuthorized(s.id, "external_inference", d), false, `${s.id} → ${d}`);
+void test("registry: one source is authorized for an external destination, on a read licence (D-191)", () => {
+  const cleared = DATA_SOURCES.flatMap((s) =>
+    INFERENCE_DESTINATIONS.filter((d) => isAuthorized(s.id, "external_inference", d)).map(
+      (d) => `${s.id} → ${d}`,
+    ),
+  );
+  assert.deepEqual(cleared, ["nws → anthropic"]);
 });
 
-void test("registry: recorded uses name real sources and categories, and grant nothing", () => {
+void test("registry: recorded uses name real sources and categories, and grant only on a licence that was read", () => {
   const seen = new Set<string>();
   for (const u of RECORDED_USES) {
     assert.ok(getDataSource(u.source), `${u.source} is not in registry.ts`);
     assert.ok(USAGE_CATEGORIES.includes(u.category), u.category);
-    assert.notEqual(u.permission, "authorized", `${u.source} ${u.category}`);
+    if (u.permission === "authorized") {
+      assert.equal(u.source, "nws");
+      assert.match(String(u.evidence), /^Licence read \d{4}-\d{2}-\d{2}: https:\/\//);
+    }
     assert.equal(u.category === "external_inference", u.destination !== undefined, u.source);
     assert.ok(u.where.length > 0 && u.evidence, `${u.source} ${u.category}: where and evidence`);
     const k = `${u.source}|${u.category}|${u.destination ?? ""}`;

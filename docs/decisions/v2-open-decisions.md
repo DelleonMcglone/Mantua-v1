@@ -4321,3 +4321,27 @@ The founder specified removing the landing page, letting visitors ask the home c
 **Not decided:** which laws Mantua designs to, and so the response deadlines and any minimum period for keeping records. No legal review of this deletion policy is on file.
 
 **No notice to existing users (founder, 2026-12-29).** The Privacy Policy that took effect with this change promises additional notice of material changes. The founder judged this change not material, so existing users were not notified and no notice was built. This is the founder's judgment, not legal advice; whether the change is material stays on the counsel checklist in `docs/legal/PRIVACY-POLICY-DRAFT.md`.
+
+## D-203 — Agent infrastructure goes live, with restricted data shown but not sent (founder, 2026-12-29)
+
+**Decision.** The founder directed that `AGENT_INFRA` be completed and enabled in production, for customers and not only the operator, using all information that may be used, without bypassing any data right. No restricted source is cleared by this entry.
+
+**How the rights rule is applied.** Per result, not per tool:
+
+1. A result that holds uncleared source data is shown to the reader by Mantua itself. The model gets a fixed notice and, for some tools, fields that are Mantua's own (the risk policy, a sizing refusal under the no-trades policy, the number of approved model signals, the state of a request the user made). Each field is checked against a strict list twice, once where it is made and once at the gate (`inference-gate/model-view.ts`).
+2. The notice never says whether the source held anything, or why a read failed.
+3. A game or contract is named to the model by a stand-in (`game-1`), the same whether or not one was found, and a new one for each question, so that two of them never show who plays whom.
+4. The National Weather Service forecast is sent to the model: its data is in the public domain, on the licence text recorded in `rights-registry.ts`. It is the only third-party source cleared.
+5. Of an action on a game or contract the model is told only that it was asked for. The user reads how it ended. The questions the page offers under a result name only a team the reader named.
+
+**The evaluation.** The 119-question live comparison of plan section 14 is replaced by a controlled one with made-up data (`scripts/agent-infra-eval.ts`, workflow `assistant-eval`), so that no restricted data is sent to measure it.
+
+**Switches.** `AGENT_INFRA=operator` for the operator's assistant; `AGENT_INFRA_CHAT=1` for the home chat. Either one unset gives the earlier loop back. That earlier home chat sends restricted data to the model (D-191, interim state), so turning `AGENT_INFRA_CHAT` off is a rollback for a fault, not a resting state.
+
+**Not changed:** the Sports Agent and support chat, `INFERENCE_GATE` (unset), trading, risk and forecasting. The Sports Agent still sends restricted data under the interim decision of 2026-12-19.
+
+**Known remainder.** The list of the operator's decisions is their own record and is given to the model in a later request, without the game. A decision made in between shows in it. So when the operator asked for one on two named teams, a new entry tells the model that they meet, and a preview listed in it that the contract had data. It gives no time, price, score or figure.
+
+**Also changes with the switches off:** the questions the home chat offers under a chart name one team, and only one the reader named.
+
+**Open, for the founder and counsel:** written permission to send each of The Odds API, ESPN, Sportradar, nflverse, Polymarket and Kalshi data to a model provider. Until then the model cannot talk about those figures; the cards carry them.

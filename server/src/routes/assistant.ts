@@ -9,6 +9,7 @@ import { env } from "../env.ts";
 import { chat } from "../lib/assistant/conversation.ts";
 import type { StoppableClient } from "../lib/assistant/model-provider.ts";
 import type { OperatorTurn } from "../lib/assistant/operator-turn.ts";
+import { type Sourced, tablesOf } from "../lib/assistant/table.ts";
 import { capabilityOn } from "../lib/capabilities.ts";
 import { errorText } from "../lib/error-text.ts";
 import { requireOpsAuth } from "../middleware/ops-auth.ts";
@@ -48,6 +49,23 @@ const linksOf = (sources: readonly { tool: string; data: unknown }[]) => {
     ];
   });
   return out.filter((l, i) => out.findIndex((x) => x.href === l.href) === i);
+};
+
+/** The operator's own view of the results the model was given only a view of; undefined: none. */
+const tablesFor = (sources: readonly Sourced[], unread: readonly string[] | undefined) => {
+  const shown = sources.filter((s) => unread?.includes(s.resultId));
+  return shown.length > 0 ? tablesOf(shown) : undefined;
+};
+/** The same for a stored turn: its checks name the tools; a table answer already holds them. */
+const storedTables = (t: { mode: string; checks: unknown; sources: unknown }) => {
+  const { withheld } = t.checks as { withheld?: { tool: string }[] };
+  if (t.mode === "table" || !Array.isArray(withheld)) return undefined;
+  const sources = t.sources as Sourced[];
+  const tools = new Set(withheld.map((w) => w.tool));
+  return tablesFor(
+    sources,
+    sources.filter((s) => tools.has(s.tool)).map((s) => s.resultId),
+  );
 };
 
 let client: StoppableClient | null = null;
@@ -92,6 +110,8 @@ assistantRouter.post("/api/ops/assistant", requireOpsAuth, async (req: Request, 
       checks: r.checks,
       focus: r.focus,
       links: linksOf(r.sources),
+      // What the model was not given, shown by Mantua itself. Absent on the existing loop.
+      data: tablesFor(r.sources, r.unread),
       model: r.model,
       promptVersion: r.promptVersion,
       // Absent on the existing loop, and when there is nothing to tell.
@@ -127,6 +147,7 @@ assistantRouter.get(
           input: s.input,
         })),
         focus: t.focus,
+        data: storedTables(t),
       })),
     });
   },

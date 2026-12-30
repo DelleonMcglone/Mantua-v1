@@ -29,6 +29,7 @@ export const HOSTS: Readonly<Record<string, HostClass>> = {
   "api.sportradar.com": { kind: "source", ids: ["sportradar-nfl"] },
   "api.the-odds-api.com": { kind: "source", ids: ["the-odds-api"] },
   "api.weather.gov": { kind: "source", ids: ["nws"] },
+  "www.weather.gov": { kind: "reference", note: "the weather service's own terms page" },
   "gamma-api.polymarket.com": { kind: "source", ids: ["polymarket-intl"] },
   "clob.polymarket.com": { kind: "source", ids: ["polymarket-intl"] },
   "data-api.polymarket.com": { kind: "source", ids: ["polymarket-intl"] },

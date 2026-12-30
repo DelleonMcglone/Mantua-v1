@@ -279,10 +279,9 @@ void describe(
       assert.deepEqual([p.state, p.reasons], ["rejected", [`check_exposure: ${why}`]]);
       const s = await portfolioStateAt(db, "paper", T + 1000);
       assert.deepEqual([s.ok, s.ok ? null : s.reason], [false, why]);
-      await assert.rejects(
-        sizeTool.run({ contractId: CID, side: "yes" }, { db, now: T + 1000, accountId: "paper-a" }),
-        /cannot be determined/,
-      );
+      const ctx = { db, now: T + 1000, accountId: "paper-a" };
+      // The reason alone: an error result, and no size.
+      assert.deepEqual(await sizeTool.run({ contractId: CID, side: "yes" }, ctx), { error: why });
       // cancelling it is the way out
       await requestCancel(db, bad, T + 1200, "cancelled by the owner");
       await heartbeat(db, T + 1800);

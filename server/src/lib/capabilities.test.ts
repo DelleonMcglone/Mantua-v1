@@ -118,6 +118,7 @@ const READERS: readonly string[] = [
   join("lib", "assistant", "tools.ts"),
   join("routes", "ops-preview.ts"),
   join("routes", "assistant.ts"),
+  join("lib", "assistant", "eval-controlled.ts"), // B4: made-up data only
   join("scripts", "assistant-eval.ts"),
   join("lib", "assistant", "tools-slate.ts"), // B1: compare_game's venue rows
 ];

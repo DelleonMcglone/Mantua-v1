@@ -25,6 +25,8 @@ const { converse } = await import("./runtime.ts");
 const { converseOnNewLoop, NOTHING_TO_SHOW, operatorApprovals } = await import("./new-loop.ts");
 const { actionsLine } = await import("./actions-line.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
+const { ASSISTANT_PROMPT_VERSION, GATED_PROMPT_VERSION, GATED_SYSTEM, SYSTEM } =
+  await import("./prompt.ts");
 const { TOOLS } = await import("./tools.ts");
 const { compareGame } = await import("./tools-slate.ts");
 const { env } = await import("../../env.ts");
@@ -122,6 +124,26 @@ async function onBoth(s: Scenario): Promise<{ old: Ran; now: Ran }> {
 
 /** As stored: the database holds JSON. */
 const stored = (a: Answer | null) => JSON.parse(JSON.stringify(a)) as Answer;
+/** The new loop's own additions (B4), checked and taken off: its prompt, its finder, its evidence. */
+const asOld = (a: Answer | null): Answer | null => {
+  if (a === null || a.checks.withheld === undefined) return a && withOldVersion(a);
+  const { withheld, ...checks } = a.checks;
+  assert.deepEqual(withheld, [], "nothing is withheld without the gate");
+  const { unread, ...rest } = a;
+  assert.ok(unread === undefined || unread.length === 0);
+  return withOldVersion({ ...rest, checks });
+};
+const withOldVersion = (a: Answer): Answer => {
+  assert.equal(a.promptVersion, GATED_PROMPT_VERSION);
+  return { ...a, promptVersion: ASSISTANT_PROMPT_VERSION };
+};
+const requestAsOld = (p: Params): Params => {
+  const [first, ...rest] = p.system as Anthropic.TextBlockParam[];
+  assert.ok(first.text === GATED_SYSTEM && GATED_SYSTEM.startsWith(SYSTEM));
+  const [finder, ...tools] = p.tools ?? [];
+  assert.ok("name" in finder && finder.name === "find_contract");
+  return { ...p, system: [{ ...first, text: SYSTEM }, ...rest], tools };
+};
 /** The old loop's answer with Mantua's line on the actions, which only the new loop adds. */
 const withLine = (a: Answer | null): Answer | null => {
   const line = a === null ? null : actionsLine(a.sources);
@@ -133,9 +155,9 @@ async function same(s: Scenario): Promise<Ran> {
   assert.equal(old.error, null);
   assert.equal(now.error, null);
   assert.deepEqual(now.ran, old.ran, "the same tool calls");
-  assert.deepEqual(now.sent, old.sent, "the same requests");
+  assert.deepEqual(now.sent.map(requestAsOld), old.sent, "the same requests");
   assert.deepEqual(
-    stored(now.answer),
+    stored(asOld(now.answer)),
     stored(withLine(old.answer)),
     "the same answer, sources and focus",
   );
@@ -222,7 +244,7 @@ void describe("both loops, the same replies: identical", () => {
       steps: [call, say(BAD), use("costs", { contractId: "c-1", size: 12 }, "t2"), say(GOOD)],
     });
     assert.equal(c.answer?.sources.length, 2);
-    assert.equal(c.sent[2]?.tools?.length, TOOLS.length);
+    assert.equal(c.sent[2]?.tools?.length, TOOLS.length + 1);
   });
 
   void it("the answer rules: hype, a missing call, figures not labelled paper", async () => {
@@ -397,7 +419,7 @@ void describe("both loops, the same replies: identical", () => {
               model: asIfCleared(c),
             });
       assert.equal(tries, 2, loop);
-      answers.push(JSON.stringify(a));
+      answers.push(JSON.stringify(loop === "old" ? a : asOld(a)));
     }
     assert.equal(answers[0], answers[1]);
   });
@@ -485,7 +507,10 @@ void describe("both loops, the same replies: the intended differences", () => {
     assert.match(String(old.answer?.text), /here is the data exactly/);
     assert.equal(now.answer?.mode, "table");
     assert.equal(now.answer.text, NOTHING_TO_SHOW);
-    assert.deepEqual({ ...now.answer, text: "" }, { ...old.answer, text: "" });
+    assert.deepEqual(
+      { ...stored(asOld(now.answer)), text: "" },
+      { ...stored(old.answer), text: "" },
+    );
   });
 
   void it("an input that is not an object: the turn ends, where the existing loop answers the call", async () => {

@@ -12,6 +12,8 @@ import {
 } from "../lib/guest-access/allowance.ts";
 import { guestIdentity, newGuest, setGuestCookie } from "../lib/guest-access/identity.ts";
 import { holdQuestion, remainingQuestions, settleQuestion } from "../lib/guest-access/meter.ts";
+import { runHomeChat } from "../lib/home-chat/run.ts";
+import { homeChatOnInfra } from "../lib/home-chat/switch.ts";
 import { logger } from "../lib/logger.ts";
 import {
   runResearchChat,
@@ -54,7 +56,8 @@ export interface AnalyzeChatDeps {
  */
 export function createAnalyzeChatRouter(overrides: Partial<AnalyzeChatDeps> = {}): Router {
   const deps: AnalyzeChatDeps = {
-    run: runResearchChat,
+    // Asked for each question, so that unsetting the switch is the whole rollback.
+    run: (params) => (homeChatOnInfra() ? runHomeChat(params) : runResearchChat(params)),
     hold: holdQuestion,
     settle: settleQuestion,
     remaining: remainingQuestions,

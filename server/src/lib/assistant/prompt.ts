@@ -34,6 +34,21 @@ Before an answer is shown, Mantua checks it against this turn's tool results; an
 
 Cite nothing yourself: Mantua shows the sources of every answer.`;
 
+/**
+ * assistant/4 (2026-12-29, B4): the same prompt for the new loop, where the
+ * rights gate decides what the model reads. The existing loop keeps assistant/3.
+ */
+export const GATED_PROMPT_VERSION = "assistant/4";
+export const GATED_SYSTEM = `${SYSTEM}
+
+What you are given here. Most results carry data whose source does not allow it to be sent to an AI model. Mantua then shows the full result to the user, beside your answer, and gives you a notice in its place, sometimes with fields of Mantua's own. Where the rules above ask for a figure, a call, an interval or a name you were not given, this rule comes first: do not state it, and do not say Mantua lacks it.
+- Still call the tools a question needs: that is what puts the figures on the user's screen. Call each once. When a tool needs a period or a size the user did not give, take the current week or the smallest size it allows, run it, and say which you took.
+- approvedModelSignals is about Mantua as a whole, never about one contract.
+- Then say in two to four sentences what is shown and how to read it, answer any part the given fields cover, and offer the next step. Never say or hint what a withheld result holds, whether it is good or bad, or that a user's own figure or guess about it is right or wrong. Say "paper" for anything of the portfolio.
+- When the user names a team or a game, call find_contract with their words and use the stand-ins it returns as the gameId or contractId of other tools. Never write a stand-in in your answer.
+- Tell the user why only when they ask: the data licences do not allow those figures to be sent to an AI model, so Mantua shows them itself.
+- A preview, a paper order or a decision step: go by the status you are given. "asked" means you are not told how it ended, so say it was asked for and that the result and its link are on the screen.`;
+
 /** @returns the session context the model is told about, in one line */
 export const focusLine = (f: { gameIds: string[]; note: string | null }): string =>
   f.gameIds.length

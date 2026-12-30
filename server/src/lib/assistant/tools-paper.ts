@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { attributeAt } from "../attribution/attribute-read.ts";
+import { deniedSources } from "../inference-gate/gate.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
 import type { DB } from "../../db/client.ts";
 import { storedRouting } from "../preview/routing.ts";
@@ -110,8 +111,8 @@ export const routingTool: AssistantTool<{ previewId: string }> = {
   kind: "read",
   external: false,
   input: z.object({ previewId: z.string().min(1).max(40) }).strict(),
-  run: ({ previewId }, { db }) =>
-    ifCleared("routing_rehearsal", () => readRehearsal(db, previewId)),
+  run: ({ previewId }, ctx) =>
+    ifCleared("routing_rehearsal", () => readRehearsal(ctx.db, previewId), deniedSources, ctx),
 };
 
 export const EXEC_SIM_TOOLS = [routingTool] as const;

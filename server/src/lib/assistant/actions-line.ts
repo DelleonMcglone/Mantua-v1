@@ -72,3 +72,16 @@ export function actionsLine(sources: readonly (Sourced & { input: unknown })[]):
   if (done.length === 0) return null;
   return `Actions in this request: ${done.join("; ")}. Check these before you ask for one again.`;
 }
+
+const TOLD = /\n\nActions in this request: ([^\n]*)$/;
+
+/**
+ * An earlier answer as the model is told it. How an action ended can say
+ * that a game or contract was found or was not, so only what was asked for
+ * is told. The operator's own copy keeps the whole line.
+ */
+export const toldAnswer = (answer: string): string =>
+  answer.replace(TOLD, (_, line: string) => {
+    const asked = line.match(/[a-z][^:;]*? \(R\d+\)(?=:)/g) ?? [];
+    return `\n\nActions asked for in that request: ${asked.join("; ")}. The user's screen says how each ended.`;
+  });

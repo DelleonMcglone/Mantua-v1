@@ -162,7 +162,12 @@ export function AnalyzePanel({
                       ...m,
                       steps: m.steps.map((st) =>
                         st.id === ev.id
-                          ? { ...st, status: ev.ok ? "ok" : "error", data: ev.data }
+                          ? {
+                              ...st,
+                              status: ev.ok ? "ok" : "error",
+                              data: ev.data,
+                              ...(ev.ok && ev.display === "card" ? { display: "card" } : {}),
+                            }
                           : st,
                       ),
                     }

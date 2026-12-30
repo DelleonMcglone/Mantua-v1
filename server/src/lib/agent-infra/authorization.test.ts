@@ -43,7 +43,7 @@ const turn = (steps: FakeStep[], opts: Partial<TurnOptions> & Pick<TurnOptions, 
 void test("AI-10: a restricted result the model repeats in later calls never reaches the provider again", async () => {
   const ran: unknown[] = [];
   const own = tool({
-    name: "risk_status",
+    name: "get_platform_status",
     ownRecords: true,
     run: (input) => {
       ran.push(input);
@@ -56,11 +56,11 @@ void test("AI-10: a restricted result the model repeats in later calls never rea
       { calls: [{ name: "get_game", input: { gameId: "first-call" } }] },
       {
         calls: [
-          { name: "risk_status", input: { note: SECRET } },
-          { name: "risk_status", input: { deep: [{ note: SECRET }] } },
+          { name: "get_platform_status", input: { note: SECRET } },
+          { name: "get_platform_status", input: { deep: [{ note: SECRET }] } },
         ],
       },
-      { calls: [{ name: "risk_status", input: { again: SECRET } }] },
+      { calls: [{ name: "get_platform_status", input: { again: SECRET } }] },
       { text: "That is not available." },
     ],
     { tools: [restricted, own] },
@@ -177,8 +177,14 @@ void test("F-5: only the provenance table says a tool holds own records", async 
       loop.ToolRegistrationError,
       name,
     );
-  assert.throws(() => loop.registerTools([tool({ name: "risk_status" })]), /own-records name/);
-  assert.equal(loop.registerTools([tool({ name: "risk_status", ownRecords: true })]).size, 1);
+  assert.throws(
+    () => loop.registerTools([tool({ name: "get_platform_status" })]),
+    /own-records name/,
+  );
+  assert.equal(
+    loop.registerTools([tool({ name: "get_platform_status", ownRecords: true })]).size,
+    1,
+  );
 
   // Undeclared, a tool missing from the table runs, and its results are treated as restricted.
   const { provider, result } = turn(

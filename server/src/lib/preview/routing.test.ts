@@ -128,12 +128,13 @@ void test("the assistant's new loop is offered the stored run with the switch on
   const was = switches.EXEC_SIM_ROUTING;
   try {
     switches.EXEC_SIM_ROUTING = undefined;
-    assert.deepEqual(
-      await names(),
-      TOOLS.map((t) => t.name),
-    );
+    assert.deepEqual(await names(), ["find_contract", ...TOOLS.map((t) => t.name)]);
     switches.EXEC_SIM_ROUTING = "operator";
-    assert.deepEqual(await names(), [...TOOLS.map((t) => t.name), "routing_rehearsal"]);
+    assert.deepEqual(await names(), [
+      "find_contract",
+      ...TOOLS.map((t) => t.name),
+      "routing_rehearsal",
+    ]);
   } finally {
     switches.EXEC_SIM_ROUTING = was;
   }
@@ -163,7 +164,8 @@ void test("on the new loop no figure of a stored run reaches the model or suppor
     // the model's own guess comes back to it; nothing that was read does, and no reason quotes it
     const given = c.calls.flatMap((r) => r.messages.filter((m) => m.role === "user"));
     assert.doesNotMatch(JSON.stringify(given), /7319|4127/);
-    assert.equal(reads, 0);
+    // The tool reads here, for the operator's own screen: the stub has nothing to give.
+    assert.equal(reads, tool === routingTool ? 1 : 0);
   }
 });
 

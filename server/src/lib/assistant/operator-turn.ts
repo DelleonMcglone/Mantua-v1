@@ -15,7 +15,9 @@ import type { UsageLogLine } from "../agent-infra/usage-recorder.ts";
 import { databaseUsageRecorder } from "../agent-infra/usage-store.ts";
 import { logger } from "../logger.ts";
 import { actionsLine } from "./actions-line.ts";
+import { logWithheld } from "../agent-infra/withholding.ts";
 import type { ChatLoop } from "./conversation.ts";
+import { record } from "./turn-activity.ts";
 import type { StoppableClient } from "./model-provider.ts";
 import {
   assistantModel,
@@ -37,6 +39,17 @@ export function toolsOf(sources: unknown): string[] | null {
   );
   return names.every((n) => typeof n === "string") ? names : null;
 }
+
+/**
+ * @returns whether a stored answer was written by a model behind the rights
+ *   gate on this loop. A table is Mantua's own print of the results, so it
+ *   is not: it holds what the model was not given.
+ */
+export const wasScreened = (t: { mode: string; checks: unknown }): boolean =>
+  t.mode !== "table" &&
+  t.checks !== null &&
+  typeof t.checks === "object" &&
+  Array.isArray((t.checks as { withheld?: unknown }).withheld);
 
 export interface OperatorTurn {
   loop: ChatLoop;
@@ -67,7 +80,12 @@ export function operatorTurn(db: DB, client: StoppableClient): OperatorTurn {
       const answer = await converseOnNewLoop(
         message,
         toldOf(
-          turns.map((t) => ({ ...t, tools: toolsOf(t.sources) })),
+          turns.map((t) => ({
+            message: t.message,
+            answer: t.answer,
+            tools: toolsOf(t.sources),
+            screened: wasScreened(t),
+          })),
           historyTurns,
           focus,
           message,
@@ -82,6 +100,8 @@ export function operatorTurn(db: DB, client: StoppableClient): OperatorTurn {
         },
       );
       done = actionsLine(answer.sources);
+      logWithheld("ops_assistant", answer.checks.withheld ?? []);
+      record(db, ctx.conversationId, turns.length + 1, answer, ctx.now);
       return answer;
     },
     notice,

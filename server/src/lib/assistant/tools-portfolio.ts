@@ -28,7 +28,7 @@ import {
   type ChangeReport,
 } from "../portfolio-intel/change-report.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
-import type { AssistantTool } from "./registry.ts";
+import type { AssistantTool, ToolContext } from "./registry.ts";
 import { iso, PAPER, periodInput, pick, pickList, plain } from "./tools-util.ts";
 
 export const portfolioTool: AssistantTool<Record<string, never>> = {
@@ -201,7 +201,10 @@ export async function ifCleared(
   tool: string,
   read: () => Promise<unknown>,
   deniedFor: (tool: string, d: InferenceDestination) => readonly string[] = deniedSources,
+  ctx?: Pick<ToolContext, "viewsOnly">,
 ): Promise<unknown> {
+  // The loop shows the result to the operator and keeps it from the model.
+  if (ctx?.viewsOnly === true) return read();
   const denied = [...new Set(INFERENCE_DESTINATIONS.flatMap((d) => deniedFor(tool, d)))];
   if (denied.length === 0) return read();
   return {
@@ -218,7 +221,7 @@ export const portfolioChangeTool: AssistantTool<ChangeInput> = {
   kind: "read",
   external: false,
   input: changeInput,
-  run: (c, { db }) => ifCleared("portfolio_change", () => readChange(db, c)),
+  run: (c, ctx) => ifCleared("portfolio_change", () => readChange(ctx.db, c), deniedSources, ctx),
 };
 
 export const jointRiskTool: AssistantTool<Record<string, never>> = {
@@ -228,7 +231,8 @@ export const jointRiskTool: AssistantTool<Record<string, never>> = {
   kind: "read",
   external: false,
   input: z.object({}).strict(),
-  run: (_i, { db }) => ifCleared("portfolio_joint_risk", () => readJointRisk(db)),
+  run: (_i, ctx) =>
+    ifCleared("portfolio_joint_risk", () => readJointRisk(ctx.db), deniedSources, ctx),
 };
 
 export const PORTFOLIO_INTEL_TOOLS = [portfolioChangeTool, jointRiskTool] as const;

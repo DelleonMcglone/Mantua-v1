@@ -50,6 +50,7 @@ import { wrapExternalResult } from "../agent/untrusted.ts";
 import { checkFaithfulness, type Faithfulness } from "../assistant/faithful.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
 import { type Violation, WITHHELD_RECEIPT } from "../inference-gate/gate.ts";
+import { modelView } from "../inference-gate/model-view.ts";
 import type { Attempt, DestinationPin, GatedFailureCode, GatedModel } from "./gated-model.ts";
 import {
   assistantMessage,
@@ -73,6 +74,8 @@ export interface NeutralTool<I = unknown> {
   description: string;
   kind: "read" | "action";
   input: ZodType<I>;
+  /** The input as the provider is told it, when it is not to be written from `input`. */
+  inputSchema?: Readonly<Record<string, unknown>>;
   /**
    * Whether results cross the untrusted-data envelope. Omitted means
    * wrapped: only an explicit `false` hands a result to the model as it
@@ -95,6 +98,17 @@ export interface ToolRun {
   resultId: string;
   /** Aborted when the call's time is up: the turn has gone on, so work not yet started must not start. */
   signal: AbortSignal;
+  /**
+   * Called when the read itself broke and its result says so in words. A
+   * result that reports nothing was found is not that: with a view, the
+   * model is told no difference between it and any other result.
+   */
+  broke: () => void;
+  /**
+   * Called by an action whose end would itself say what a source holds. With
+   * a view, the model is then told only that the action was asked for.
+   */
+  unsaid: () => void;
 }
 
 /** A tool list that cannot be offered: thrown before any request is made. */
@@ -145,6 +159,7 @@ export function registerTools(tools: readonly NeutralTool[]): Map<string, Neutra
         description: given.description,
         kind,
         input: given.input,
+        ...(given.inputSchema === undefined ? {} : { inputSchema: given.inputSchema }),
         // Only an explicit `false` leaves a result unwrapped.
         ...(external === false ? { external: false } : {}),
         run: given.run.bind(given),
@@ -156,7 +171,7 @@ export function registerTools(tools: readonly NeutralTool[]): Map<string, Neutra
 
 /** @returns the tool as any provider is offered it, its schema from zod (as `assistant/registry.ts` builds it) */
 export function toToolSpec(t: NeutralTool): ToolSpec {
-  const schema = z.toJSONSchema(t.input) as Record<string, unknown>;
+  const schema = { ...(t.inputSchema ?? z.toJSONSchema(t.input)) };
   delete schema["$schema"];
   return {
     name: t.name,
@@ -177,6 +192,21 @@ export interface TraceEntry {
   wrapped: boolean;
   /** Whether the tool is an action tool. */
   action: boolean;
+  /**
+   * Set when the model was given a view in place of the output: the fields in
+   * it, `null` when it had none. The output itself was not sent.
+   */
+  given?: { data: unknown };
+}
+
+/** One result the model was given a view of: what was withheld, never the content. */
+export interface ViewedResult {
+  resultId: string;
+  tool: string;
+  /** The sources that are not cleared for this destination. */
+  sources: string[];
+  /** Characters of the result that was not sent. */
+  size: number;
 }
 
 /** An action tool that ran this turn, whatever became of the answer. */
@@ -224,6 +254,8 @@ export interface TurnResult {
   actions: CompletedAction[];
   /** Every call to an action tool that was refused, in order. */
   refusedActions: RefusedAction[];
+  /** Every result the model was given only a view of, in order. */
+  viewed: ViewedResult[];
 }
 
 export interface TurnOptions {
@@ -251,6 +283,8 @@ export interface TurnOptions {
    * run over by `MODEL_GRACE_MS`. Default: no limit.
    */
   turnTimeoutMs?: number;
+  /** Aborted when nobody waits for the answer: the step in progress runs to its own end, no other is started, and the turn ends as `time_limit`. */
+  signal?: AbortSignal;
   /** How long `authorizeAction` may take to answer; after it the action does not run. Default: no limit. */
   authorizeTimeoutMs?: number;
   /**
@@ -264,6 +298,14 @@ export interface TurnOptions {
     trace: readonly TraceEntry[],
     withheld: readonly Violation[],
   ) => { problems: string[]; faithfulness: Faithfulness | null };
+  /**
+   * Says what the model is given of a result it may not read whole: Mantua's
+   * own fields of it, or undefined for none (`inference-gate/model-view.ts`,
+   * which checks them). It is called only for such a result, and the model
+   * then reads the view. A throw gives no fields. Absent: no result has a
+   * view, and the rights gate withholds it.
+   */
+  ownFields?: (call: Readonly<{ tool: string; output: unknown; failed: boolean }>) => unknown;
   /**
    * Replaces the message that asks for a rewrite. User text is not
    * screened by the rights gate, so it may quote the answer only when
@@ -290,7 +332,7 @@ export interface TurnOptions {
    * result, and a hook that always answers `true` runs it twice.
    */
   authorizeAction?: (
-    call: Readonly<{ tool: string; input: unknown }>,
+    call: Readonly<{ tool: string; input: unknown; written: unknown }>,
   ) => boolean | Promise<boolean>;
 }
 
@@ -386,6 +428,12 @@ export const evidenceOf = (trace: readonly TraceEntry[]): unknown[] =>
       return [];
     }
   });
+
+const reportsError = (output: unknown): boolean => {
+  const error: unknown =
+    output !== null && typeof output === "object" ? (output as { error?: unknown }).error : null;
+  return error !== undefined && error !== null;
+};
 
 /** @returns the action tools that ran, from the trace */
 export const actionsOf = (trace: readonly TraceEntry[]): CompletedAction[] =>
@@ -587,12 +635,15 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   let withheld: readonly Violation[] = [];
   /** Actions whose result was replaced by a receipt here, before the gate saw it. */
   const receipts: Violation[] = [];
+  const viewed: ViewedResult[] = [];
   const started = performance.now();
   /** Infinity without a limit. */
-  const timeLeft = (): number =>
-    opts.turnTimeoutMs === undefined
+  const timeLeft = (): number => {
+    if (opts.signal?.aborted) return 0;
+    return opts.turnTimeoutMs === undefined
       ? Infinity
       : opts.turnTimeoutMs - (performance.now() - started);
+  };
   // Written so that a limit that is not a number leaves no time.
   const timeIsUp = (): boolean => !(timeLeft() > TIME_UP_MS);
   /** A step's own limit, or the time left when that is less. */
@@ -624,6 +675,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       model,
       actions,
       refusedActions,
+      viewed,
     };
   };
 
@@ -676,7 +728,11 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     if (timeIsUp()) return refuse(REFUSALS.time);
     if (action) {
       if (rewriting) return refuse(REFUSALS.rewriting);
-      const asked = Object.freeze({ tool: tool.name, input });
+      const asked = Object.freeze({
+        tool: tool.name,
+        input,
+        written: frozenCopy(toJsonSafe(call.input)),
+      });
       const allowed = await within(
         Promise.resolve()
           .then(() => opts.authorizeAction?.(asked))
@@ -690,9 +746,21 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     }
     const resultId = `R${String(trace.length + 1)}`;
     const time = new AbortController();
+    const told = { broke: false, unsaid: false };
     const settled = await within(
       Promise.resolve()
-        .then(() => tool.run(input, { resultId, signal: time.signal }))
+        .then(() =>
+          tool.run(input, {
+            resultId,
+            signal: time.signal,
+            broke: () => {
+              told.broke = true;
+            },
+            unsaid: () => {
+              told.unsaid = true;
+            },
+          }),
+        )
         .then(
           (value: unknown) => ({ failed: false, value }),
           (e: unknown) => ({ failed: true, value: { error: errorText(e) } }),
@@ -717,7 +785,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     }
     // Wrapped unless the tool says its results are internal; an error is always wrapped.
     const wrapped = failed || tool.external !== false;
-    trace.push({
+    const entry: TraceEntry = {
       seq: trace.length + 1,
       resultId,
       tool: tool.name,
@@ -726,10 +794,39 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       error: failed,
       wrapped,
       action,
-    });
+    };
+    trace.push(entry);
+    const uncleared = opts.model.withholds?.(tool.name, pin?.destination ?? "") ?? [];
+    if (opts.ownFields !== undefined && uncleared.length > 0) {
+      let own: unknown;
+      try {
+        own = opts.ownFields({ tool: tool.name, output, failed });
+      } catch {
+        own = undefined;
+      }
+      // An action can report its own failure inside a result. A read that does
+      // is "shown": what it says may be that its source holds nothing.
+      const ended = action
+        ? failed || reportsError(output)
+          ? "done_with_error"
+          : "done"
+        : failed || told.broke
+          ? "failed"
+          : "shown";
+      const status = action && told.unsaid ? "asked" : ended;
+      const view = modelView(tool.name, resultId, status, own);
+      entry.given = { data: view.data ?? null };
+      viewed.push({
+        resultId,
+        tool: tool.name,
+        sources: uncleared,
+        size: JSON.stringify(output).length,
+      });
+      return { type: "tool_result", tool_use_id: call.id, content: view.content };
+    }
     // An action the model may not read the result of: it is told that the call
     // was made, not that something is "not available", which invites a repeat.
-    const denied = action ? (opts.model.withholds?.(tool.name, pin?.destination ?? "") ?? []) : [];
+    const denied = action ? uncleared : [];
     if (denied.length > 0) {
       receipts.push({
         kind: "tool_result",

@@ -14,6 +14,10 @@ export interface ChatStep {
   tool: string;
   status: "running" | "ok" | "error";
   data?: unknown;
+  /** The page shows this result in full: the model did not read it. */
+  display?: "card";
+  /** The result was too large to keep with the stored thread. */
+  dropped?: true;
 }
 /** An AI-streamed free-form research answer. */
 export interface ChatTurn {

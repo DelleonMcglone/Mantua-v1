@@ -12,7 +12,7 @@
  * Session storage, so a new tab or a new visit starts fresh, as before.
  * Pure apart from the storage it is handed.
  */
-import type { ChatTurn, Turn } from "./analyze-turns.ts";
+import type { ChatStep, ChatTurn, Turn } from "./analyze-turns.ts";
 
 export const THREAD_STORAGE_KEY = "mantua:analyze-thread";
 
@@ -78,6 +78,11 @@ export function loadThread(storage: ThreadStorage, owner: ThreadOwner): Turn[] {
   }
 }
 
+/** A step without its result; one shown in full says that its figures are gone. */
+function withoutData({ data: _data, ...rest }: ChatStep): ChatStep {
+  return rest.display === "card" ? { ...rest, dropped: true } : rest;
+}
+
 /**
  * Stores the thread, or clears it when it is empty. If the data the replies
  * read is too large to store, the text is stored without it.
@@ -100,7 +105,7 @@ export function saveThread(
       storage.setItem(THREAD_STORAGE_KEY, JSON.stringify({ owner, turns }));
     } catch {
       const light = turns.map((t) =>
-        t.role === "chat" ? { ...t, steps: t.steps.map(({ data: _data, ...rest }) => rest) } : t,
+        t.role === "chat" ? { ...t, steps: t.steps.map(withoutData) } : t,
       );
       storage.setItem(THREAD_STORAGE_KEY, JSON.stringify({ owner, turns: light }));
     }

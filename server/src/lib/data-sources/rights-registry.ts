@@ -81,7 +81,8 @@ const inference = (source: string, where: string, permission: Permission): Regis
 
 /**
  * Uses that run (or ran) without a `registry.ts` entry, recorded as found
- * by the gap analysis (section 2.1) and D-191. None is authorized.
+ * by the gap analysis (section 2.1) and D-191. One is authorized, on a read
+ * licence: the National Weather Service forecast for external inference.
  */
 export const RECORDED_USES: readonly RegisteredUse[] = [
   // ── External AI inference (D-191 item 1) ──────────────────────────────
@@ -103,7 +104,17 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
     "unverified",
   ),
   inference("kalshi", "chat price comparisons", "unverified"),
-  inference("nws", "weather in the game brief", "unverified"),
+  // The licence was read, which is the other ground the rules above accept. It
+  // clears the forecast alone: beside any other source, the result is still withheld.
+  {
+    ...inference(
+      "nws",
+      "stadium weather in the home chat, weather in the game brief",
+      "authorized",
+    ),
+    evidence:
+      "Licence read 2026-12-29: https://www.weather.gov/disclaimer, Use of NOAA/NWS Data and Products. Public domain, may be used without charge for any lawful purpose. Conditions kept: not presented as Mantua's own, no endorsement implied, not altered and shown as official. The page does not mention AI or processors.",
+  },
   inference("x-api", "mantua_social_posts", "unverified"),
   inference("reddit-api", "mantua_social_posts", "unverified"),
 
