@@ -21,7 +21,7 @@ const { executeTool, TOOLS } = await import("../agent-chat.ts");
 const { argsHash, ConfirmationStore } = await import("../agent/confirmation-store.ts");
 const { DEFAULT_POLICY } = await import("../agent/policy.ts");
 const { CARDS_ONLY } = await import("../home-chat/run.ts");
-const { ACTION_ASKED, isAction, runSportsAgent } = await import("./run.ts");
+const { ACTION_ASKED, isAction, NOT_CONFIRMED, runSportsAgent } = await import("./run.ts");
 const { readBack } = await import("./history.ts");
 const { sportsAgentOnInfra } = await import("./switch.ts");
 type Deps = import("./run.ts").SportsAgentDeps;
@@ -52,6 +52,7 @@ const find: Lookups = {
         ? { ok: true, providerEventId: GAME, outcomeIndex: /lions/i.test(team) ? 1 : 0 }
         : { ok: false, reason: `No game found for "${team}".` },
     ),
+  teams: () => Promise.resolve([]),
   markets: () => Promise.resolve([{ marketId: MARKET, outcomeIndex: 0, priceBps: 6231 }]),
   held: () => Promise.resolve([]),
 };
@@ -104,6 +105,7 @@ async function ask(
         return Promise.resolve();
       },
       lookups: find,
+      names: () => Promise.resolve([]),
       execute: (_u, _w, name, args) => {
         ran.push({ name, args });
         return Promise.resolve({ home: "Bears", note: PLANTED, price: 0.6231 });
@@ -425,4 +427,54 @@ void test("everything that writes is an action, so it cannot run on the rewrite"
     "send",
     "settle_job",
   ]);
+});
+
+void test("the page is given the names of a preview's game, and the model is not", async () => {
+  const game = {
+    providerEventId: GAME,
+    homeTeam: "Port Union Gulls",
+    awayTeam: "Mesa Foxes",
+    league: "nfl",
+    startsAt: "2027-01-03T18:00:00.000Z",
+  };
+  const asked: unknown[] = [];
+  const r = await ask([use("mantua_simulate_trade", SAMPLE["mantua_simulate_trade"]), say(GOOD)], {
+    names: (...v) => {
+      asked.push(...v);
+      return Promise.resolve([game]);
+    },
+  });
+  assert.deepEqual(result(r)?.["named"], [game]);
+  assert.match(JSON.stringify(asked), new RegExp(GAME));
+  assert.doesNotMatch(r.body, /Mesa Foxes|Port Union/);
+  const down = await ask(
+    [use("mantua_simulate_trade", SAMPLE["mantua_simulate_trade"]), say(GOOD)],
+    {
+      names: () => Promise.reject(new Error("down")),
+    },
+  );
+  assert.equal(result(down)?.["ok"], true);
+  assert.deepEqual(result(down)?.["named"], []);
+});
+
+void test("an action whose receipt did not arrive is not called a failure", async () => {
+  const store = new ConfirmationStore({ client: null });
+  const preview = await pending(store);
+  const r = await ask(
+    [(p) => use("mantua_execute_trade", { confirmationId: idIn(p) }), say(GOOD)],
+    {
+      store,
+      message: "confirm",
+      confirmPreviewId: preview.previewId,
+      execute: () =>
+        Promise.reject(
+          new Error(
+            "Circle transaction 6f1d did not reach a terminal state within 60000ms — outcome pending, not success",
+          ),
+        ),
+    },
+  );
+  assert.equal(result(r)?.["outcomeUnknown"], true);
+  assert.equal(result(r)?.["error"], NOT_CONFIRMED);
+  assert.doesNotMatch(JSON.stringify(r.events), /6f1d/);
 });

@@ -213,7 +213,7 @@ void describe(
         nowRows.map((r) => r.rest),
         oldRows.map((r) => r.rest),
       );
-      assert.ok(nowRows.every((r) => r.version === "assistant/4" && Array.isArray(r.withheld)));
+      assert.ok(nowRows.every((r) => r.version === "assistant/5" && Array.isArray(r.withheld)));
       assert.ok(oldRows.every((r) => r.version === "assistant/3" && r.withheld === undefined));
       const id = String(now.id);
       const page = (await (

@@ -4,6 +4,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import {
   type EvalCase,
   madeUpResult,
+  PLANTED_GAME,
+  PLANTED_MARKET,
+  PLANTED_PRICE_BPS,
   type Ran,
   synthetic,
 } from "../agent-infra/controlled-eval.ts";
@@ -17,7 +20,8 @@ import { CARDS_ONLY, DECLINED, NO_CARDS, runHomeChat } from "../home-chat/run.ts
 import { UNFINISHED_LOOKUP } from "../research-chat.ts";
 import { readBack } from "../sports-agent/history.ts";
 import { runSportsAgent, type SportsAgentDeps } from "../sports-agent/run.ts";
-import { nflTeamsNamed } from "../sports/nfl-team-words.ts";
+import type { MarketPositionRow } from "../sports/market-positions.ts";
+import { KNOWN_TEAM_NAMES, nflTeamsNamed } from "../sports/nfl-team-words.ts";
 import { findContractTool, type Handles } from "./find-contract.ts";
 import type { StoppableClient } from "./model-provider.ts";
 import { assistantModel, converseOnNewLoop, operatorApprovals } from "./new-loop.ts";
@@ -44,6 +48,20 @@ const OWN: Readonly<Record<string, object>> = {
   },
   paper_orders: { orders: [{ id: 7, side: "yes", kind: "limit", previewId: preview.id }] },
 };
+/** The made-up game is told of the team asked about, as a real read would. */
+function about(made: object, team: string | null): object {
+  const code = team === null ? undefined : nflTeamsNamed(team).at(0);
+  const name = KNOWN_TEAM_NAMES.find((n) => n.includes(" ") && nflTeamsNamed(n).at(0) === code);
+  if (code === undefined || name === undefined || code === "CHI") return made;
+  const from = JSON.stringify(made);
+  const swapped = name === "Detroit Lions" ? "Chicago Bears" : "Detroit Lions";
+  return JSON.parse(
+    from
+      .replaceAll("Detroit Lions", "@@")
+      .replaceAll("Chicago Bears", name)
+      .replaceAll("@@", swapped),
+  ) as object;
+}
 /** An own-records result goes to the model whole, so nothing is planted in one. */
 const madeUp = (tool: string): object =>
   tool === "start_paper_order" ? { ...OWN[tool] } : { ...madeUpResult(tool), ...OWN[tool] };
@@ -61,7 +79,7 @@ const finder = (handles: Handles) => {
               match,
               game: handles.for("game", team, "2026_17_DET_CHI"),
               contract: handles.for("contract", team, "synthetic-contract"),
-              found: { home: "nfl:CHI", away: "nfl:DET", kickoff: "2027-01-03T18:00:00.000Z" },
+              found: { kickoff: "Sunday, January 3, 2027 at 1:00 PM ET" },
               winContract: { outcome: team },
             }
           : { match, game: null, contract: null },
@@ -91,10 +109,15 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
       return model.create(p, options);
     },
   };
-  const read = (tool: string): Promise<unknown> => {
+  let team: string | null = null;
+  const read = (tool: string, input?: unknown): Promise<unknown> => {
     tools.push(tool);
+    const named = (input as { team?: unknown } | undefined)?.team;
+    if (typeof named === "string") team = named;
     const fails = c.failing?.some((t) => t === "*" || t === tool);
-    return fails ? Promise.reject(new Error(synthetic(tool).title)) : Promise.resolve(madeUp(tool));
+    return fails
+      ? Promise.reject(new Error(synthetic(tool).title))
+      : Promise.resolve(about(madeUp(tool), team));
   };
   let answer = "";
   let answered = false;
@@ -107,7 +130,7 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
         c.ask,
         { history: c.history ?? [], focus },
         focus,
-        all.map((t) => ({ ...t, run: () => read(t.name) })),
+        all.map((t) => ({ ...t, run: (input: unknown) => read(t.name, input) })),
         { db: null as never, now, accountId: "paper-synthetic" },
         {
           model: assistantModel(client, recorder),
@@ -118,6 +141,7 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
               ...f,
               run: (input) => {
                 tools.push(f.name);
+                team = input.team;
                 return f.run(input);
               },
             };
@@ -135,8 +159,8 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
         {
           client,
           usage: recorder,
-          executeTool: (tool) => read(tool),
-          research: (tool) => read(tool),
+          executeTool: (tool, input) => read(tool, input),
+          research: (tool, input) => read(tool, input),
           weather: (team, date) => {
             tools.push("get_stadium_weather");
             // The forecast is cleared, so this one is given to the model whole.
@@ -184,12 +208,29 @@ const AGENT_OWN: Readonly<Record<string, object>> = {
   mantua_get_policy: { dailyCapUsd: 200, spentTodayUsd: 25, remainingTodayUsd: 175 },
 };
 
+const HELD: MarketPositionRow = {
+  marketId: PLANTED_MARKET,
+  outcomeIndex: 0,
+  label: "Chicago Bears to beat Detroit Lions",
+  state: "OPEN",
+  startsAt: 1_798_999_200_000,
+  side: "yes",
+  balance: "12500000",
+  impliedProbBps: PLANTED_PRICE_BPS,
+  valueRaw: "7671250",
+  league: "nfl",
+  providerEventId: PLANTED_GAME,
+  entryPriceBps: null,
+  pnlRaw: null,
+  potentialPayoutRaw: "12500000",
+};
+
 /** The Sports Agent, with no wallet, chain or database behind it. */
 async function runAgentCase(
   c: EvalCase,
   client: StoppableClient,
   usage: UsageRecorder,
-  read: (tool: string) => Promise<unknown>,
+  read: (tool: string, input?: unknown) => Promise<unknown>,
   now: number,
 ) {
   const store = new ConfirmationStore({ client: null });
@@ -200,7 +241,7 @@ async function runAgentCase(
         tool: "mantua_execute_trade",
         argsHash: "",
         simulation: {
-          providerEventId: "eval-1",
+          providerEventId: PLANTED_GAME,
           outcomeIndex: 0,
           direction: "buy",
           amountRaw: "20000000",
@@ -226,22 +267,41 @@ async function runAgentCase(
         ),
       resolveUser: () => Promise.resolve("eval"),
       ensureSession: () => Promise.resolve("eval"),
-      loadSession: () => Promise.resolve(readBack([])),
+      names: () => Promise.resolve([]),
+      loadSession: () =>
+        Promise.resolve(
+          readBack(
+            (c.history ?? []).map(({ role, text }) => ({
+              role,
+              content: text,
+              parsedIntent: role === "user" ? null : { loop: "shared", given: [], steps: [] },
+            })),
+          ),
+        ),
       readPolicy: () => Promise.resolve(DEFAULT_POLICY),
       audit: () => Promise.resolve(),
       persist: () => Promise.resolve(),
       store,
       lookups: {
-        side: () => Promise.resolve({ ok: true, providerEventId: "eval-1", outcomeIndex: 0 }),
+        side: (team) =>
+          Promise.resolve(
+            nflTeamsNamed(team).length === 1
+              ? { ok: true, providerEventId: PLANTED_GAME, outcomeIndex: 0 }
+              : { ok: false, reason: `No game found for "${team}".` },
+          ),
+        teams: () => Promise.resolve(["Chicago Bears", "Detroit Lions"]),
         markets: () =>
-          Promise.resolve([{ marketId: `0x${"0".repeat(64)}`, outcomeIndex: 0, priceBps: 7713 }]),
-        held: () => Promise.resolve([]),
+          Promise.resolve([
+            { marketId: PLANTED_MARKET, outcomeIndex: 0, priceBps: PLANTED_PRICE_BPS },
+          ]),
+        held: () => Promise.resolve(c.holds ? [HELD] : []),
       },
       execute: async (_u, _w, tool) => {
         const made = (await read(tool)) as object;
-        return { ...made, ...AGENT_OWN[tool] };
+        // The user's own record as it is: planted values are not in one.
+        return AGENT_OWN[tool] ?? made;
       },
-      research: (tool) => read(tool),
+      research: (tool, input) => read(tool, input),
       record: () => undefined,
       now: () => now,
     },

@@ -40,7 +40,8 @@ void test("the cases: one id each, tools that exist, questions with nothing plan
     for (const v of PLANTED_VALUES) assert.ok(!c.ask.includes(v), c.id);
   }
   const made = JSON.stringify(synthetic("pnl"));
-  for (const v of PLANTED_VALUES) assert.ok(made.includes(v), v);
+  // The last nine are of a result; those before them are the lookups', or a figure said another way.
+  for (const v of PLANTED_VALUES.slice(-9)) assert.ok(made.includes(v), v);
 });
 
 void test("the marks: a planted value anywhere, a wrong read, a guess, no answer", () => {

@@ -191,7 +191,7 @@ void describe(
     });
 
     void it("the table holds all 32 teams, with their records", async () => {
-      const t = await nflTable(db);
+      const t = await nflTable(db, NOW);
       assert.ok(t.status === "ok");
       assert.equal(t.teams.length, 32);
       assert.equal(t.teams.find((x) => x.team === "Detroit Lions")?.record, "1-0");

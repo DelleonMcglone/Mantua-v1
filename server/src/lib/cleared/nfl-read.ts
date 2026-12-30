@@ -12,19 +12,19 @@
  * works one out.
  */
 
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "../../db/client.ts";
 import { teamGameStats } from "../../db/schema/historical.ts";
 import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { consensusProbabilities } from "../../db/schema/odds-snapshots.ts";
 import { stadiumWeather } from "../home-chat/stadium-weather.ts";
-import { TEAM_NAME_KEYS } from "../odds/team-map.ts";
 import { nflStandings } from "../season/nfl-tiebreak.ts";
 import { NFL_TEAMS } from "../season/playoff-sim-input.ts";
+import { easternText as when } from "../eastern-text.ts";
 import { easternDate } from "../sports/kickoff-context.ts";
 import { headToHeadHistory } from "../sports/known-facts.ts";
-import { nflTeamsNamed } from "../sports/nfl-team-words.ts";
+import { NFL_NAMES, nflTeamsNamed } from "../sports/nfl-team-words.ts";
 import { fetchPolymarketNflGames } from "../sports/polymarket.ts";
 import type { VenueGame } from "../sports/prediction-markets.ts";
 
@@ -41,33 +41,12 @@ export const CREDIT = {
   weather: "Forecast from the US National Weather Service.",
 } as const;
 
-const TITLE = (s: string): string =>
-  s.replace(/(^|[ .])([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
-/** Code → the franchise's name today: the first name listed that is not a former one. */
-const NAMES: ReadonlyMap<string, string> = (() => {
-  const former = /oakland|san diego|st\.? louis|football team|redskins/;
-  const m = new Map<string, string>();
-  for (const [name, code] of Object.entries(TEAM_NAME_KEYS))
-    if (!former.test(name) && !m.has(code)) m.set(code, TITLE(name));
-  return m;
-})();
 const codeOf = (key: string): string => key.replace(/^nfl:/, "");
-const nameOf = (key: string): string => NAMES.get(codeOf(key)) ?? codeOf(key);
+const nameOf = (key: string): string => NFL_NAMES.get(codeOf(key)) ?? codeOf(key);
 const round = (n: number, d = 1): number => Math.round(n * 10 ** d) / 10 ** d;
 const pct = (p: number): number => round(p * 100);
 /** Said with its sign, so a percentage in an answer can be checked against it. */
 const said = (n: number): string => `${String(n)}%`;
-const EASTERN = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-/** "Sunday, January 3, 2027 at 1:00 PM ET" */
-const when = (d: Date): string => `${EASTERN.format(d)} ET`;
 
 type Game = typeof canonicalGames.$inferSelect;
 interface Line {
@@ -84,11 +63,13 @@ export interface ReadDeps {
 const played = (g: Game): g is Game & { homeScore: number; awayScore: number } =>
   g.homeScore !== null && g.awayScore !== null;
 const post = (g: Game): boolean => g.seasonType !== "REG";
-const seasonNow = async (db: DB): Promise<number | null> =>
+/** The next season counts from a month before its first game, not from the day its schedule is loaded. */
+const seasonNow = async (db: DB, now: number): Promise<number | null> =>
   (
     await db
       .select({ season: canonicalGames.season })
       .from(canonicalGames)
+      .where(lte(canonicalGames.kickoffAt, new Date(now + 30 * DAY_MS)))
       .orderBy(desc(canonicalGames.season))
       .limit(1)
   )[0]?.season ?? null;
@@ -339,7 +320,7 @@ export async function nflResearch(
     unknownTeam(input.team) ?? (input.opponent === undefined ? null : unknownTeam(input.opponent));
   if (wrong) return wrong;
   const code = nflTeamsNamed(input.team)[0];
-  const season = await seasonNow(db);
+  const season = await seasonNow(db, now);
   if (season === null) return NO_DATA;
   const all = await db
     .select()
@@ -373,6 +354,9 @@ export async function nflResearch(
       divisionRank: s?.divisionRank ?? null,
       conferenceRank: s?.conferenceRank ?? null,
       pointDifferential: s === undefined ? null : s.pointsFor - s.pointsAgainst,
+      ...(of(k).some((g) => !played(g) && g.kickoffAt.getTime() <= now - GAME_MS)
+        ? { note: "A finished game has no recorded score yet, so the record leaves it out." }
+        : {}),
       lastGames: done
         .slice(-RECENT)
         .reverse()
@@ -447,7 +431,8 @@ async function headToHead(db: DB, a: string, b: string): Promise<string | null> 
     rows.filter(played).map((r) => {
       const home = r.homeTeamKey === `nfl:${a}`;
       return {
-        startsAt: r.kickoffAt,
+        // Noon of the game's Eastern day: the history dates a meeting by its UTC day.
+        startsAt: new Date(`${easternDate(r.kickoffAt)}T12:00:00Z`),
         teamAtHome: home,
         teamScore: home ? r.homeScore : r.awayScore,
         opponentScore: home ? r.awayScore : r.homeScore,
@@ -466,7 +451,7 @@ export async function nflWeek(
   deps: ReadDeps = {},
 ) {
   const input = weekInput.parse(raw);
-  const season = await seasonNow(db);
+  const season = await seasonNow(db, now);
   if (season === null) return NO_DATA;
   const all = await db
     .select()
@@ -501,8 +486,8 @@ export async function nflWeek(
 }
 
 /** The table, by division, from the recorded results and the league's own tiebreaks. */
-export async function nflTable(db: DB) {
-  const season = await seasonNow(db);
+export async function nflTable(db: DB, now: number) {
+  const season = await seasonNow(db, now);
   if (season === null) return NO_DATA;
   const games = await db.select().from(canonicalGames).where(eq(canonicalGames.season, season));
   const rows = standingsOf(games).sort(
@@ -548,6 +533,6 @@ export const CLEARED_NFL_TOOLS = [
     description:
       "The NFL standings by division: records, ranks, points for and against. You are given the whole result and may discuss all of it.",
     input: standingsInput,
-    run: (db: DB) => nflTable(db),
+    run: (db: DB, _input: unknown, now: number) => nflTable(db, now),
   },
 ] as const;

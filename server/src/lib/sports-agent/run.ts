@@ -31,7 +31,7 @@ import {
 } from "../agent-chat.ts";
 import { daysAsked, EventQueue, OWN_WORDS, recordWithheld } from "../agent-infra/chat-page.ts";
 import { createGatedModel } from "../agent-infra/gated-model.ts";
-import { ACTION_TIMED_OUT, type NeutralTool, runTurn } from "../agent-infra/tool-loop.ts";
+import { type NeutralTool, runTurn } from "../agent-infra/tool-loop.ts";
 import type { UsageRecorder } from "../agent-infra/usage-recorder.ts";
 import { databaseUsageRecorder } from "../agent-infra/usage-store.ts";
 import { type WithheldTool, withheldSummary } from "../agent-infra/withholding.ts";
@@ -51,6 +51,7 @@ import { loadSession, type Session, type StoredTurn } from "./history.ts";
 import { confirmedArgs, type Lookups, NotResolved, specOf, toolArgs } from "./inputs.ts";
 import { productionLookups } from "./lookups.ts";
 import { ownFieldsOf } from "./own-fields.ts";
+import { type NamedGame, namesOf } from "./named.ts";
 import { SPORTS_AGENT_SYSTEM, turnText } from "./prompt.ts";
 
 const MAX_ROUNDS = 8;
@@ -68,6 +69,10 @@ export const PREVIEW_GONE =
   "The preview you confirmed can no longer be read, so nothing was done. Ask for it again.";
 export const ACTION_ASKED =
   "Something was asked for in this turn: its card above says how it ended. Check it before you ask again.";
+/** Its receipt did not arrive in time (`circle/execute.ts`): it may still go through. */
+const UNFINISHED = /outcome pending|did not reach a terminal state/i;
+export const NOT_CONFIRMED =
+  "This was sent but is not confirmed yet. Look at your portfolio and activity before you ask for it again.";
 const STOPPED =
   "The agent stopped before it could answer. Any results it read are shown above. Please try again.";
 const UNAVAILABLE = "The agent is temporarily unavailable. Please try again later.";
@@ -98,13 +103,21 @@ export interface SportsAgentDeps extends Omit<AgentLoopDeps, "client" | "loadHis
   usage?: UsageRecorder;
   loadSession?: (sessionId: string) => Promise<Session>;
   lookups?: Lookups;
+  names?: (...values: readonly unknown[]) => Promise<NamedGame[]>;
   /** The reads on cleared data. */
   research?: (name: string, input: unknown, now: number) => Promise<unknown>;
   record?: (withheld: readonly WithheldTool[], now: number) => void;
   now?: () => number;
 }
 
-type ToolResultEvent = Extract<AgentChatEvent, { type: "tool_result" }> & { display?: "card" };
+/** What the page draws a card from, beside the result itself. */
+type ToolResultEvent = Extract<AgentChatEvent, { type: "tool_result" }> & {
+  display: "card";
+  /** The games and markets the result is about, by name. */
+  named?: NamedGame[];
+  /** It was sent, and whether it went through is not known yet. */
+  outcomeUnknown?: true;
+};
 type Step = StoredTurn["steps"][number];
 
 const cleared = (name: string) => CLEARED_NFL_TOOLS.find((t) => t.name === name);
@@ -138,6 +151,14 @@ export async function* runSportsAgent(
   const session = await (deps.loadSession ?? loadSession)(sessionId);
   await persist({ sessionId, role: "user", content: message });
 
+  const names = async (...values: readonly unknown[]): Promise<NamedGame[]> => {
+    try {
+      return await (deps.names ?? ((...v) => namesOf(liveDb, ...v)))(...values);
+    } catch (err) {
+      logger.warn({ err }, "sports agent: the games of a result were not named");
+      return [];
+    }
+  };
   const find = deps.lookups ?? productionLookups(privyUserId, chainId);
   const events = new EventQueue<AgentChatEvent>();
   const steps: Step[] = [];
@@ -198,7 +219,8 @@ export async function* runSportsAgent(
         try {
           args = await resolved(name, raw);
           // Its time ran out before it began: an action must not start now.
-          if (signal.aborted) throw new Error("past its time");
+          if (signal.aborted)
+            throw new Error("This took too long, so nothing was done. Please ask again.");
           const data =
             cleared(name) === undefined
               ? await execute(privyUserId, walletAddress, name, args, message, chainId, ctx)
@@ -206,12 +228,15 @@ export async function* runSportsAgent(
           kept({ ok: true, data });
           steps.push({ tool: name, args: raw, ok: true, data });
           open.delete(resultId);
+          // Without its names a card offers no Confirm, so a failure here moves no money.
+          const named = await names(args, data);
           const shown: ToolResultEvent = {
             type: "tool_result",
             ...at,
             ok: true,
             data,
             display: "card",
+            named,
           };
           events.push(shown);
           return data;
@@ -221,10 +246,20 @@ export async function* runSportsAgent(
             counters.inc(`agent.funnel.refused.${err.code}`);
           kept({ ok: false, error: raised });
           // The screen gets a plain sentence; the raw failure stays in the audit row and the log.
-          const error = userFacingToolError(raised);
+          const outcomeUnknown = action && UNFINISHED.test(raised);
+          const error = outcomeUnknown ? NOT_CONFIRMED : userFacingToolError(raised);
           steps.push({ tool: name, args: raw, ok: false, error });
           open.delete(resultId);
-          events.push({ type: "tool_result", ...at, ok: false, error });
+          const failed: ToolResultEvent = {
+            type: "tool_result",
+            ...at,
+            ok: false,
+            error,
+            display: "card",
+            named: await names(args),
+            ...(outcomeUnknown ? { outcomeUnknown } : {}),
+          };
+          events.push(failed);
           logger.warn({ err, tool: name }, "sports agent: a tool failed");
           // That no game was found is the schedule's to say: the model is told
           // no difference between that and any other result.
@@ -312,16 +347,19 @@ export async function* runSportsAgent(
       },
     });
     (deps.record ?? recordWithheld(liveDb, "sports_agent"))(withheldSummary(turn.viewed), now());
-    for (const [id, tool] of open)
-      events.push({
+    for (const [id, tool] of open) {
+      const late: ToolResultEvent = {
         type: "tool_result",
         id,
         tool,
         ok: false,
-        error: isAction(tool)
-          ? `This took too long: ${ACTION_TIMED_OUT}.`
-          : "This took too long. Please try again.",
-      });
+        display: "card",
+        ...(isAction(tool)
+          ? { error: NOT_CONFIRMED, outcomeUnknown: true }
+          : { error: "This took too long. Please try again." }),
+      };
+      events.push(late);
+    }
 
     const answered = turn.end === "answered";
     const shown = turn.trace.length > 0;

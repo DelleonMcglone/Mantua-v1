@@ -25,6 +25,8 @@ export class NotResolved extends Error {}
 export interface Lookups {
   /** A team's live or next game, and the side the team is on. */
   side(team: string, league: string | undefined, draw: boolean): Promise<PaperSide>;
+  /** The two teams of a game. */
+  teams(providerEventId: string): Promise<readonly string[]>;
   /** The markets of a game: their ids and the YES price the pool gives. */
   markets(
     providerEventId: string,
@@ -43,16 +45,21 @@ const TEAM: Json = {
   description:
     "ONE team, named as the user named it. The server finds its live or next game and side. Never a team the user did not name.",
 };
+const OPPONENT: Json = {
+  type: "string",
+  description:
+    "The other team, whenever the user named it: the server then refuses if that is not the game it found. Only the live or next game can be used; for another date, say so.",
+};
 const LEAGUE: Json = {
   type: "string",
   enum: LEAGUES,
-  description: "The team's league, when the user said it or the name alone is ambiguous.",
+  description: "The team's league. Give it whenever the team is not in the NFL.",
 };
 const DRAW: Json = {
   type: "boolean",
   description: "True only for the Draw of that team's soccer game.",
 };
-const GAME: Json = { team: TEAM, league: LEAGUE, draw: DRAW };
+const GAME: Json = { team: TEAM, opponent: OPPONENT, league: LEAGUE, draw: DRAW };
 const HELD: Json = {
   ...GAME,
   team: { ...TEAM, description: "The team whose position is meant, as the user named it." },
@@ -282,42 +289,70 @@ export function specOf(tool: Anthropic.Tool): ToolSpec {
 
 const target = z.object({
   team: z.string().trim().min(2).max(60),
+  opponent: z.string().trim().min(2).max(60).optional(),
   league: z.enum(LEAGUES).optional(),
   draw: z.boolean().optional(),
 });
 
+/** Whether a stored name ("Bears", "Chicago Bears") is the team the user named. */
+function isTeam(stored: string, named: string): boolean {
+  const codes = nflTeamsNamed(named);
+  const names = KNOWN_TEAM_NAMES.filter((n) => nflTeamsNamed(n).some((c) => codes.includes(c)));
+  return (
+    [named, ...names].some((n) => nameFits(stored, n)) ||
+    // Stored by its nickname alone: "Lions" for "Detroit".
+    nflTeamsNamed(stored).some((c) => codes.length === 1 && codes.includes(c))
+  );
+}
+
 async function sideOf(raw: unknown, find: Lookups) {
   const parsed = target.safeParse(raw);
   if (!parsed.success) throw new NotResolved("Name one team, so the game can be found.");
-  const { team, league, draw } = parsed.data;
+  const { team, league, draw, opponent } = parsed.data;
   const found = await find.side(team, league, draw === true);
   if (!found.ok) throw new NotResolved(found.reason);
+  if (opponent !== undefined) {
+    const teams = await find.teams(found.providerEventId);
+    if (!teams.some((t) => isTeam(t, opponent)))
+      throw new NotResolved(
+        `The live or next game of ${team} is not against ${opponent}, and no other game can be used here.`,
+      );
+  }
   return { providerEventId: found.providerEventId, outcomeIndex: found.outcomeIndex };
 }
 
 /** Whether a position's label ("Bears to beat Jaguars", "Draw, A v B") is of the team named. */
 function labelIs(label: string, team: string, draw: boolean): boolean {
   const side = label.split(" to beat ")[0] ?? label;
-  const codes = nflTeamsNamed(team);
-  const names = KNOWN_TEAM_NAMES.filter((n) => nflTeamsNamed(n).some((c) => codes.includes(c)));
-  const named = [team, ...names].some((n) => nameFits(side, n));
-  return named && /^draw,/i.test(label) === draw;
+  return isTeam(side, team) && /^draw,/i.test(label) === draw;
 }
 
-/** The one position held on the team named, or null when there is none. */
-async function heldOn(raw: unknown, find: Lookups): Promise<MarketPositionRow | null> {
+/** The positions held on the team named, in markets that can still be traded or not. */
+async function allHeldOn(raw: unknown, find: Lookups): Promise<MarketPositionRow[]> {
   const parsed = target.safeParse(raw);
   if (!parsed.success) throw new NotResolved("Name the team whose position is meant.");
-  const { team, league, draw } = parsed.data;
-  const rows = (await find.held()).filter(
+  const { team, league, draw, opponent } = parsed.data;
+  return (await find.held()).filter(
     (r) =>
       labelIs(r.label, team, draw === true) &&
+      (opponent === undefined || isTeam(r.label.split(" to beat ")[1] ?? r.label, opponent)) &&
       (league === undefined || r.league === null || r.league === league),
   );
+}
+
+/** The one position on the team that can still be traded, or null when there is none. */
+async function heldOn(raw: unknown, find: Lookups): Promise<MarketPositionRow | null> {
+  const all = await allHeldOn(raw, find);
+  // A finished game's tokens stay in the wallet: they are not what "sell" means.
+  const rows = all.filter((r) => r.state === "OPEN");
+  if (rows.length === 0 && all.length > 0)
+    throw new NotResolved(
+      "The market of that position is closed, so it cannot be traded. The Portfolio page shows it.",
+    );
   // Newest first (market-positions.ts): two games of one team are not one position.
   if (rows.length > 1)
     throw new NotResolved(
-      `There is more than one position on ${team}. Close it from the Portfolio page, where each one is listed.`,
+      `There is more than one position on ${String((raw as Args)["team"])}. Name the opponent, or close it from the Portfolio page, where each one is listed.`,
     );
   return rows[0] ?? null;
 }
@@ -329,8 +364,12 @@ async function tradeArgs(raw: Args, sell: boolean, find: Lookups): Promise<Args>
   const position = sell ? await heldOn(raw, find) : null;
   if (all && position === null)
     throw new NotResolved("No position on that team was found to sell.");
+  if (position?.side === "no")
+    throw new NotResolved(
+      "That position is against the team, not on it. Close it from the Portfolio page.",
+    );
   const side =
-    position?.providerEventId != null && position.side === "yes"
+    position?.providerEventId != null
       ? { providerEventId: position.providerEventId, outcomeIndex: position.outcomeIndex }
       : await sideOf(raw, find);
   return {
@@ -348,6 +387,9 @@ async function marketOf(raw: unknown, find: Lookups) {
   return market;
 }
 
+/** What an exit rule may move when none is given (`sports/agent-exits.ts`). */
+const EXIT_CAP_USD = 1_000;
+
 const pctBps = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) : undefined;
 
@@ -357,13 +399,23 @@ async function exitArgs(raw: Args, find: Lookups): Promise<Args> {
   if (p === null) throw new NotResolved("No position on that team was found to manage.");
   const take = pctBps(raw["takeProfitPct"]);
   const stop = pctBps(raw["stopPct"]);
+  if (take === undefined && stop === undefined)
+    throw new NotResolved("Say the price to take profit at, the price to stop at, or both.");
   return {
     marketId: p.marketId,
     side: p.side,
     ...(take === undefined ? {} : { takeProfitBps: take }),
     ...(stop === undefined ? {} : { stopBps: stop }),
-    ...(typeof raw["capUsd"] === "number" ? { capUsd: raw["capUsd"] } : {}),
+    // Stated even when the user did not: they confirm how much it may move.
+    capUsd: typeof raw["capUsd"] === "number" ? raw["capUsd"] : EXIT_CAP_USD,
   };
+}
+
+/** No other tool needs an id, and one the model wrote is not one it was given. */
+function withoutIds(raw: Args): Args {
+  const rest = { ...raw };
+  for (const k of ID_KEYS) Reflect.deleteProperty(rest, k);
+  return rest;
 }
 
 const legsOf = (raw: Args): Args[] =>
@@ -385,10 +437,11 @@ export async function toolArgs(name: string, raw: Args, find: Lookups): Promise<
       return { providerEventId: (await sideOf(raw, find)).providerEventId };
     case "mantua_get_position": {
       if (raw["team"] === undefined) return {};
-      const p = await heldOn(raw, find);
-      return p === null
-        ? { providerEventId: (await sideOf(raw, find)).providerEventId }
-        : { marketId: p.marketId };
+      const held = await allHeldOn(raw, find);
+      const p = held.at(0);
+      if (p === undefined) return { providerEventId: (await sideOf(raw, find)).providerEventId };
+      // Several: the card lists every position, each with its game.
+      return held.length > 1 ? {} : { marketId: p.marketId };
     }
     case "mantua_simulate_trade":
       return {
@@ -423,24 +476,23 @@ export async function toolArgs(name: string, raw: Args, find: Lookups): Promise<
         legsOf(raw).map(async (l) => ({
           ...(await sideOf(l, find)),
           ...(name === "mantua_simulate_basket"
-            ? { amount: l["amount"], label: String(l["team"]) }
+            ? {
+                amount: l["amount"],
+                label: l["draw"] === true ? `Draw (${String(l["team"])})` : String(l["team"]),
+              }
             : {}),
         })),
       );
-      return { ...raw, ...(legs.length === 0 ? { legs: undefined } : { legs }) };
+      return { ...withoutIds(raw), ...(legs.length === 0 ? { legs: undefined } : { legs }) };
     }
     case "mantua_preview_action": {
       const args = (raw["args"] ?? {}) as Args;
       return raw["tool"] === "mantua_arm_exit"
         ? { tool: raw["tool"], args: await exitArgs(args, find) }
-        : raw;
+        : { tool: raw["tool"], args: withoutIds(args) };
     }
-    default: {
-      // No other tool needs an id, and one the model wrote is not one it was given.
-      const rest = { ...raw };
-      for (const k of ID_KEYS) Reflect.deleteProperty(rest, k);
-      return rest;
-    }
+    default:
+      return withoutIds(raw);
   }
 }
 

@@ -5,6 +5,7 @@
  * for a model. Runs are tested against Postgres in `routing-db.test.ts`.
  */
 
+import { ifCleared } from "../assistant/tools-portfolio.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DB } from "../../db/client.ts";
@@ -95,17 +96,20 @@ void test("the stored run is offered to the assistant only with its switch on, t
   assert.deepEqual([api.type, api.additionalProperties], ["object", false]);
 });
 
-void test("rights: while a source is not cleared the tool reads nothing and gives no figure", async () => {
+void test("rights: every source of a stored run is cleared (D-204), so the tool reads; the shared check still guards it", async () => {
+  assert.deepEqual(sourcesOfTool("routing_rehearsal"), [
+    "nflverse",
+    "the-odds-api",
+    "polymarket-intl",
+  ]);
+  assert.deepEqual(deniedSources("routing_rehearsal", "anthropic"), []);
   reads = 0;
-  const ctx = { db: NO_DB, now: 0, accountId: "a" };
-  const r = ((await routingTool.run({ previewId: p.id }, ctx)) ?? {}) as Record<string, unknown>;
+  const read = () => {
+    reads += 1;
+    return Promise.resolve({ figure: 1 });
+  };
+  const r = (await ifCleared("routing_rehearsal", read, () => ["kalshi"])) as object;
   assert.deepEqual(Object.keys(r).sort(), ["account", "error", "note", "screen"]);
-  assert.match(String(r["error"]), /not cleared for use by an AI model/);
-  assert.ok(sourcesOfTool("routing_rehearsal")?.includes("polymarket-intl"));
-  assert.deepEqual(
-    deniedSources("routing_rehearsal", "anthropic"),
-    sourcesOfTool("routing_rehearsal"),
-  );
   assert.equal(reads, 0);
 });
 
@@ -140,18 +144,17 @@ void test("the assistant's new loop is offered the stored run with the switch on
   }
 });
 
-void test("on the new loop no figure of a stored run reaches the model or supports its answer", async () => {
-  // what the tool would give if its own check let it: the loop withholds it all the same
+void test("on the new loop an answer may quote a stored run, and no figure it does not hold", async () => {
   const run = { label: "Simulation", run: { filled: 7319, averagePrice: 0.4127 } };
-  for (const tool of [routingTool, { ...routingTool, run: () => Promise.resolve(run) }]) {
-    reads = 0;
-    const guess = said("In the simulation 7319 contracts filled at 0.4127.");
+  const right = said("In the simulation 7319 contracts filled at 0.4127.");
+  const wrong = said("In the simulation 7320 contracts filled at 0.4127.");
+  const answer = async (reply: typeof right, tool = routingTool) => {
     const c = scripted([
       msg([toolUse("routing_rehearsal", { previewId: p.id })], "tool_use"),
-      guess,
-      guess,
+      reply,
+      reply,
     ]);
-    const a = await converseOnNewLoop(
+    return converseOnNewLoop(
       "How did my simulated routing go?",
       { history: [], focus: NONE },
       NONE,
@@ -159,14 +162,12 @@ void test("on the new loop no figure of a stored run reaches the model or suppor
       { db: NO_DB, now: 0, accountId: "a" },
       { model: assistantModel(c, memoryRecorder({ surface: "ops_assistant" }).recorder) },
     );
-    assert.equal(a.mode, "table", "the figures are not taken as supported");
-    assert.equal(c.calls.length, 3);
-    // the model's own guess comes back to it; nothing that was read does, and no reason quotes it
-    const given = c.calls.flatMap((r) => r.messages.filter((m) => m.role === "user"));
-    assert.doesNotMatch(JSON.stringify(given), /7319|4127/);
-    // The tool reads here, for the operator's own screen: the stub has nothing to give.
-    assert.equal(reads, tool === routingTool ? 1 : 0);
-  }
+  };
+  const stored = { ...routingTool, run: () => Promise.resolve(run) };
+  assert.equal((await answer(right, stored)).mode, "model");
+  assert.equal((await answer(wrong, stored)).mode, "table");
+  // Nothing stored: a figure is then a guess.
+  assert.equal((await answer(right)).mode, "table");
 });
 
 void test("a price that is not known counts as a dollar a contract", () => {

@@ -194,7 +194,7 @@ void describe(
       const early = await run(T0 - 1);
       assert.deepEqual([row(early).status, row(early).quote], ["missing", null]);
     });
-    void it("a game's rows (B1): the stored price for display, and none of it for a model provider", async () => {
+    void it("a game's rows (B1): the stored price for display; for a model provider the cleared venue's alone", async () => {
       const load = storedComparisonLoader(db);
       const shown = (await gameVenueRows(GAME, null, load, NOW)).venues;
       const net = row(await run(NOW, { sizeContracts: 10 })).quote?.netPricePerContract;
@@ -206,9 +206,12 @@ void describe(
           ["away", false, "unavailable", "unavailable"],
         ],
       );
-      const sent = JSON.stringify(await gameVenueRows(GAME, "anthropic", load, NOW));
+      const given = await gameVenueRows(GAME, "anthropic", load, NOW);
+      assert.ok(JSON.stringify(given).includes(homeId), "Polymarket is cleared (D-204)");
+      assert.doesNotMatch(JSON.stringify(given.venues), /kalshi/i);
+      const none = JSON.stringify(await gameVenueRows(GAME, "unlisted-provider", load, NOW));
       for (const held of [homeId, String(net), "polymarket-intl", "0.42", "2026-"])
-        assert.ok(!sent.includes(held), held);
+        assert.ok(!none.includes(held), held);
     });
     void it("the away contract was never priced: missing, no price", async () => {
       const r = row(await run(NOW, { outcome: "away" }));
