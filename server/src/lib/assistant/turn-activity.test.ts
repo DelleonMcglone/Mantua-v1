@@ -55,3 +55,14 @@ void test("D-205 rollback: an answer written from a source that is closed again 
   assert.equal(screenedNow({ mode: "model", checks: { withheld: [] }, sources: "?" }, open), false);
   assert.equal(screenedNow({ mode: "model", checks: null, sources: src }, open), false);
 });
+
+void test("D-205 rollback: every answer written while the overrides were on is kept back once they are off", () => {
+  // It read nothing itself: it summarised the answer before it.
+  const follow = { mode: "model", checks: { withheld: [], founderOverrides: true }, sources: [] };
+  const none = () => [];
+  assert.equal(screenedNow(follow, none, true), true);
+  assert.equal(screenedNow(follow, none, false), false);
+  // An answer from before the overrides is sent as it always was.
+  const before = { mode: "model", checks: { withheld: [] }, sources: [] };
+  assert.equal(screenedNow(before, none, false), true);
+});

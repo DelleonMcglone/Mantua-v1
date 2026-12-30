@@ -16,6 +16,7 @@ import { databaseUsageRecorder } from "../agent-infra/usage-store.ts";
 import { logger } from "../logger.ts";
 import { actionsLine } from "./actions-line.ts";
 import { logWithheld } from "../agent-infra/withholding.ts";
+import { founderOverridesOn } from "../data-sources/rights-registry.ts";
 import { deniedSources } from "../inference-gate/gate.ts";
 import type { ChatLoop } from "./conversation.ts";
 import { record } from "./turn-activity.ts";
@@ -61,8 +62,12 @@ export const wasScreened = (t: { mode: string; checks: unknown }): boolean =>
 export function screenedNow(
   t: { mode: string; checks: unknown; sources: unknown },
   deniedFor: (tool: string, destination: string) => readonly string[] = deniedSources,
+  overridesOn: boolean = founderOverridesOn(),
 ): boolean {
   if (!wasScreened(t)) return false;
+  // Any answer of that time may restate another, whatever it read itself.
+  if ((t.checks as { founderOverrides?: unknown }).founderOverrides === true && !overridesOn)
+    return false;
   const tools = toolsOf(t.sources);
   if (tools === null) return false;
   const withheld = new Set(
