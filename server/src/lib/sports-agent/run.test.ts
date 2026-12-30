@@ -21,7 +21,7 @@ const { executeTool, TOOLS } = await import("../agent-chat.ts");
 const { argsHash, ConfirmationStore } = await import("../agent/confirmation-store.ts");
 const { DEFAULT_POLICY } = await import("../agent/policy.ts");
 const { CARDS_ONLY } = await import("../home-chat/run.ts");
-const { ACTION_ASKED, isAction, NOT_CONFIRMED, READ_FAILED, runSportsAgent } =
+const { ACTION_ASKED, isAction, NOT_CONFIRMED, BAD_ARGS, READ_FAILED, runSportsAgent } =
   await import("./run.ts");
 const { readBack } = await import("./history.ts");
 const { sportsAgentOnInfra } = await import("./switch.ts");
@@ -531,4 +531,13 @@ void test("the words of a failed read go to the page, not to the model", async (
   assert.equal(result(r)?.["error"], "SYNTHETIC words");
   assert.doesNotMatch(r.body, /SYNTHETIC words/);
   assert.ok(r.body.includes(READ_FAILED));
+});
+
+void test("a read asked for wrongly is told so, in fixed words", async () => {
+  const { z } = await import("zod");
+  const r = await ask([use("nfl_week", { week: 23 }), say("Let me correct that.")], {
+    research: () => Promise.resolve(z.object({ week: z.number().max(22) }).parse({ week: 23 })),
+  });
+  assert.ok(r.body.includes(BAD_ARGS));
+  assert.doesNotMatch(r.body, /Too big/);
 });

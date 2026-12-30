@@ -74,6 +74,8 @@ export const ACTION_ASKED =
 export const NOT_CONFIRMED =
   "Mantua could not confirm whether this went through. Look at your portfolio and activity before you ask for it again.";
 export const READ_FAILED = "This read did not work just now, so it returned nothing.";
+export const BAD_ARGS =
+  "Nothing was read: the arguments do not fit this tool's schema. Correct them and call it again.";
 const STOPPED =
   "The agent stopped before it could answer. Any results it read are shown above. Please try again.";
 const UNAVAILABLE = "The agent is temporarily unavailable. Please try again later.";
@@ -287,7 +289,8 @@ export async function* runSportsAgent(
           if (!action) {
             broke();
             // An error's words are nobody's figures, and may hold anything: the page has them.
-            if (sourcesOfTool(name)?.length !== 0) throw new Error(READ_FAILED, { cause: err });
+            if (sourcesOfTool(name)?.length !== 0)
+              throw new Error(err instanceof z.ZodError ? BAD_ARGS : READ_FAILED, { cause: err });
           }
           throw new Error(error, { cause: err });
         }
