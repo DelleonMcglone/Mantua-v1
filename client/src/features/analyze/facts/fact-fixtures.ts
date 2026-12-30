@@ -251,6 +251,22 @@ export const FACTS = {
       },
     ],
   },
+  get_league_injuries: {
+    league: "nba",
+    team: { name: "River Hawks", league: "NBA" },
+    openInjuries: [
+      {
+        player: "Jo Reed",
+        position: "F",
+        status: "day_to_day",
+        description: "Knee",
+        providerUpdatedAt: "2026-12-09T20:00:00.000Z",
+        expectedReturn: null,
+      },
+    ],
+    truncated: false,
+    note: "Open injury reports as ESPN lists them now.",
+  },
   get_recent_games: {
     status: "ok",
     team,

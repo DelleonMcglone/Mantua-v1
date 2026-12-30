@@ -556,3 +556,42 @@ void test("D-205: with the founder's overrides on, a restricted read reaches the
   assert.ok(!off.body.includes(PLANTED));
   assert.ok(JSON.stringify(off.events).includes(PLANTED));
 });
+
+void test("a league other than the NFL: the league reads are offered, run by the home chat's reader and never by the agent's own tools", async () => {
+  const asked: { name: string; input: Record<string, unknown> }[] = [];
+  const input = { league: "nba", team: "Celtics" };
+  const turn = () =>
+    ask([use("get_league_injuries", input), say(GOOD)], {
+      message: "Who is hurt on the Celtics?",
+      leagueRead: (name, i) => {
+        asked.push({ name, input: i });
+        return Promise.resolve({
+          team: { name: "Boston Celtics" },
+          openInjuries: [],
+          note: PLANTED,
+        });
+      },
+    });
+  const r = await turn();
+  assert.deepEqual(asked, [{ name: "get_league_injuries", input }]);
+  assert.deepEqual(r.ran, [], "the agent's own executor is not called");
+  const offered = (r.sent[0]?.tools ?? []).map((t) => t.name);
+  for (const name of [
+    "get_league_schedule",
+    "get_league_standings",
+    "get_league_injuries",
+    "get_today_across_leagues",
+    "get_featured_matchup",
+  ])
+    assert.equal(offered.filter((n) => n === name).length, 1, name);
+  assert.equal(offered.filter((n) => n === "get_sports_slate").length, 1, "the agent's own stays");
+  assert.equal(result(r)?.["ok"], true);
+  // ESPN's data: withheld from the model unless the founder's overrides are on.
+  assert.doesNotMatch(r.body, new RegExp(PLANTED));
+  process.env["FOUNDER_SOURCE_OVERRIDES"] = "1";
+  try {
+    assert.ok((await turn()).body.includes(PLANTED));
+  } finally {
+    delete process.env["FOUNDER_SOURCE_OVERRIDES"];
+  }
+});
