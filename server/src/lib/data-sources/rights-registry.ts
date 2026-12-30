@@ -63,7 +63,32 @@ export interface RegisteredUse {
   where: string;
   /** The decision or licence reading behind `permission`; null when none. */
   evidence: string | null;
+  /**
+   * A founder's decision to do it all the same, on grounds that are the
+   * founder's own. It counts only while the switch below is on, and
+   * `permission` goes on saying what the provider's terms say.
+   */
+  override?: string;
 }
+
+/**
+ * D-205 (founder, 2026-12-30): the free API data of ESPN, Kalshi and
+ * Sportradar is to be used everywhere, the model included. The founder states
+ * that they hold Kalshi's written approval and have an account with
+ * Sportradar. No document is on file here, and each provider's published
+ * terms say otherwise: the clause stays in the entry's evidence. The reading
+ * and the risk are the founder's.
+ */
+const D205 =
+  "D-205 (founder, 2026-12-30): use the provider's free API data for every research use, the model included. No permission document is on file; the reading of the terms and the risk are the founder's.";
+
+/**
+ * The one switch of the founder's overrides. Read here because `env.ts` is
+ * under the review freeze. Anything but "1" is the providers' terms as read:
+ * unset it and the next request withholds those sources again.
+ */
+export const founderOverridesOn = (value = process.env["FOUNDER_SOURCE_OVERRIDES"]): boolean =>
+  value === "1";
 
 /** The founder authorized every source for every research use; a provider's own terms still bind. */
 const D204 = "D-204 (founder, 2026-12-29)";
@@ -92,21 +117,29 @@ const inference = (
  * D-204 ended every suspension that waited only on the founder. What stays
  * closed is closed by a provider's own terms, read 2026-12-29, and the
  * evidence names the clause; written consent from that provider changes it.
+ * D-205 sends three of them to the model all the same, as overrides: see
+ * `founderOverridesOn`. Training, settlement and the evaluation corpus have none.
  */
 export const RECORDED_USES: readonly RegisteredUse[] = [
   // ── External AI inference (D-191 item 1, D-204) ───────────────────────
-  inference(
-    "espn-site-api",
-    "chat tools (agent-chat.ts, research-chat.ts), research agents, analytics assistant",
-    "prohibited",
-    "Disney Terms of Use, licence grant (English edition, disneytermsofuse.com): no right to use a Disney product, ESPN included, for prompting, testing or benchmarking an AI tool. A second clause bars automated extraction. D-204 keeps explicit provider restrictions.",
-  ),
-  inference(
-    "sportradar-nfl",
-    "research agents (lib/research/fetch.ts), chat tools",
-    "prohibited",
-    "Sportradar Master Terms §2.1 (https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions): the licence is for display on the properties in the order form, and data or outputs may not be used for a prediction market without Sportradar's prior written consent. No such consent and no executed order form is on file (review of 2026-12-23). Either one can change this.",
-  ),
+  {
+    ...inference(
+      "espn-site-api",
+      "chat tools (agent-chat.ts, research-chat.ts), research agents, analytics assistant",
+      "prohibited",
+      "Disney Terms of Use, licence grant (English edition, disneytermsofuse.com): no right to use a Disney product, ESPN included, for prompting, testing or benchmarking an AI tool. A second clause bars automated extraction. D-204 keeps explicit provider restrictions.",
+    ),
+    override: D205,
+  },
+  {
+    ...inference(
+      "sportradar-nfl",
+      "research agents (lib/research/fetch.ts), chat tools",
+      "prohibited",
+      "Sportradar Master Terms §2.1 (https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions): the licence is for display on the properties in the order form, and data or outputs may not be used for a prediction market without Sportradar's prior written consent. No such consent and no executed order form is on file (review of 2026-12-23). Either one can change this.",
+    ),
+    override: D205,
+  },
   inference(
     "nflverse",
     "research agents and chat tools (team and player stats)",
@@ -125,12 +158,15 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
     "authorized",
     `${D204}. The terms have no clause on AI (docs/audits/2026-11-05-polymarket-terms-reading.md, read again 2026-12-29). §4.2 closes the data to capital markets firms and data distributors without written agreement; that Mantua is neither is the founder's reading.`,
   ),
-  inference(
-    "kalshi",
-    "chat price comparisons",
-    "prohibited",
-    "Kalshi Data Terms of Use §II bars any use of its data with AI that generates output. Developer Agreement v1.1 §§3 and 3.1 limits the API to the member's own trading and bars sharing its data with third parties without written authorization.",
-  ),
+  {
+    ...inference(
+      "kalshi",
+      "chat price comparisons",
+      "prohibited",
+      "Kalshi Data Terms of Use §II bars any use of its data with AI that generates output. Developer Agreement v1.1 §§3 and 3.1 limits the API to the member's own trading and bars sharing its data with third parties without written authorization.",
+    ),
+    override: D205,
+  },
   // The licence was read, which is the other ground the rules above accept. It
   // clears the forecast alone: beside any other source, the result is still withheld.
   {
@@ -261,6 +297,7 @@ export function permissionFor(
 ): Permission {
   if (trialProducts.some((p) => p.source === source)) return "prohibited";
   const recorded = RECORDED.get(key(source, category, destination));
+  if (recorded?.override !== undefined && founderOverridesOn()) return "authorized";
   if (recorded) return recorded.permission;
   if (category === "external_inference") return "unverified";
   const s = getDataSource(source);
