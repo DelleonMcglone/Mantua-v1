@@ -14,6 +14,7 @@
 import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { db as liveDb } from "../../db/client.ts";
+import { outcomeUnknown } from "../agent/action-outcome.ts";
 import { ExecutionRefusedError, isMoneyCall } from "../agent/execution-gate.ts";
 import { checkNarrative } from "../agent/narrative-check.ts";
 import { userFacingToolError } from "../agent/tool-error-text.ts";
@@ -53,7 +54,6 @@ import { confirmedArgs, type Lookups, NotResolved, specOf, toolArgs } from "./in
 import { productionLookups } from "./lookups.ts";
 import { ownFieldsOf } from "./own-fields.ts";
 import { idsIn, type NamedGame, namesOf } from "./named.ts";
-import { basketOutcome, outcomeUnknown } from "./outcome.ts";
 import { SPORTS_AGENT_SYSTEM, turnText } from "./prompt.ts";
 
 const MAX_ROUNDS = 8;
@@ -238,11 +238,10 @@ export async function* runSportsAgent(
           if (signal.aborted)
             throw new Error("This took too long, so nothing was done. Please ask again.");
           began = true;
-          const result =
+          const data =
             cleared(name) === undefined
               ? await execute(privyUserId, walletAddress, name, args, message, chainId, ctx)
               : await research(name, args, now());
-          const data = name === "mantua_execute_basket" ? basketOutcome(result) : result;
           kept({ ok: true, data });
           steps.push({ tool: name, args: raw, ok: true, data });
           open.delete(resultId);

@@ -17,6 +17,8 @@ const NOTHING_DONE: ReadonlySet<string> = new Set([
   "MarketsNotDeployedError",
   "MarketClosedError",
   "MarketUnfundedError",
+  "MarketDataOutageError",
+  "PriceUnavailableError",
   "MarketHookRevertError",
   "PaperTradeError",
   "InvalidDailyCapError",
@@ -32,11 +34,9 @@ const NOTHING_DONE: ReadonlySet<string> = new Set([
 const ENDED = /^Circle transaction \S+ (?:FAILED|CANCELLED|DENIED)\b/;
 /** Words of a lost connection, a time limit or a database, not of a rule of Mantua's. */
 const LOST =
-  /outcome pending|terminal state|returned no id|without a txHash|status code|failed query|fetch failed|network|socket|time[d ]?-?\s?out|timeout|aborted|terminated|ECONN|ENOTFOUND|EPIPE|\b5\d\d\b|\bHTTP\b|\bRPC\b|receipt/i;
+  /outcome pending|terminal state|returned no id|without a txHash|status code|failed query|fetch failed|network|socket|time[d ]?-?\s?out|timeout|aborted|terminated|ECONN|ENOTFOUND|EPIPE|\bHTTP\b|\bRPC\b|receipt/i;
 
-/** For a leg of a basket, whose error is kept as its words alone. */
-export const mayHaveGoneThrough = (message: string): boolean =>
-  !ENDED.test(message) && LOST.test(message);
+const mayHaveGoneThrough = (message: string): boolean => !ENDED.test(message) && LOST.test(message);
 
 /** @returns whether an action that raised this may have been done all the same */
 export function outcomeUnknown(err: unknown): boolean {
@@ -47,18 +47,4 @@ export function outcomeUnknown(err: unknown): boolean {
   const own =
     err.name === "Error" && err.cause === undefined && status === undefined && code === undefined;
   return !own || mayHaveGoneThrough(err.message);
-}
-
-/** Marks the legs of a placed basket whose error does not say that nothing was bought. */
-export function basketOutcome(data: unknown): unknown {
-  const legs = (data as { legs?: unknown } | null)?.legs;
-  if (!Array.isArray(legs)) return data;
-  return {
-    ...(data as object),
-    legs: legs.map((l: { status?: unknown; error?: unknown }) =>
-      l.status === "failed" && (typeof l.error !== "string" || mayHaveGoneThrough(l.error))
-        ? { ...l, outcomeUnknown: true }
-        : l,
-    ),
-  };
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basketOutcome, outcomeUnknown } from "./outcome.ts";
+import { outcomeUnknown } from "./action-outcome.ts";
+import { executeBasket } from "./basket.ts";
 
 const named = (name: string, message: string) => Object.assign(new Error(message), { name });
 
@@ -23,25 +24,38 @@ void test("an action is called failed only when the error proves that nothing ha
     named("ExecutionRefusedError", "This confirmation has timed out."),
     named("CircleTransactionFailedError", "Circle transaction 6f1d FAILED: timeout"),
     named("MarketClosedError", "This market is closed."),
+    new Error("Insufficient agent balance: needs 500 USDC, has 512.4 USDC."),
+    named("SafetyError", "Daily cap $500 would be exceeded."),
+    named("MarketDataOutageError", "Trading is paused: the live data feed is stale."),
+    named("PriceUnavailableError", "No price."),
     new Error("Your agent wallet holds 3 USDC, less than the 20 asked for."),
   ])
     assert.equal(outcomeUnknown(e), false, String(e));
 });
 
-void test("a basket's leg without a clear end is marked, and the others are not", () => {
-  const leg = (status: string, error: string | null) => ({ status, error });
-  const out = basketOutcome({
-    placedUsdc: 40,
-    legs: [
-      leg("filled", null),
-      leg("failed", "Request failed with status code 502"),
-      leg("failed", "Circle transaction 6f1d FAILED: reverted"),
-      leg("failed", "The price moved too far."),
-    ],
-  }) as { placedUsdc: number; legs: { outcomeUnknown?: true }[] };
-  assert.equal(out.placedUsdc, 40);
+void test("a basket's leg without a clear end is marked, and the others are not", async () => {
+  const errors = [
+    null,
+    Object.assign(new Error("Bad Gateway"), { status: 502 }),
+    new TypeError("Cannot read properties of undefined"),
+    named("CircleTransactionFailedError", "Circle transaction 6f1d FAILED: reverted"),
+    new Error("Not placed. Daily cap: $500 cap."),
+  ];
+  let n = 0;
+  const legs = errors.map((_, i) => ({ providerEventId: String(i), outcomeIndex: 0, amount: 5 }));
+  const out = await executeBasket(legs as Parameters<typeof executeBasket>[0], null, () => {
+    const e = errors[n++];
+    if (e) throw e;
+    return Promise.resolve({ txHash: "0x1", received: "1", effectivePriceBps: 5000 });
+  });
   assert.deepEqual(
-    out.legs.map((l) => l.outcomeUnknown),
-    [undefined, true, undefined, undefined],
+    out.legs.map((l) => [l.status, l.outcomeUnknown]),
+    [
+      ["filled", undefined],
+      ["failed", true],
+      ["failed", true],
+      ["failed", undefined],
+      ["failed", undefined],
+    ],
   );
 });

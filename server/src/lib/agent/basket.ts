@@ -8,6 +8,7 @@
  * and on the user's confirm the legs execute one by one. A leg that fails
  * does not stop the others, and the totals count only what filled.
  */
+import { outcomeUnknown } from "./action-outcome.ts";
 import { z } from "zod";
 import { materialDrift, type TradeSimulation } from "./trade-simulation.ts";
 
@@ -75,6 +76,8 @@ export interface LegFill {
   received: string | null;
   effectivePriceBps: number | null;
   error: string | null;
+  /** The error does not say that nothing was bought. */
+  outcomeUnknown?: true;
 }
 
 export interface BasketOutcome {
@@ -171,6 +174,7 @@ export async function executeBasket(
         received: null,
         effectivePriceBps: null,
         error: err instanceof Error ? err.message : String(err),
+        ...(outcomeUnknown(err) ? { outcomeUnknown: true } : {}),
       });
     }
   }
