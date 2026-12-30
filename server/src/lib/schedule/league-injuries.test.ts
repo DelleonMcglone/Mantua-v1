@@ -154,7 +154,7 @@ void test("no team, several teams and an empty feed are each said plainly, never
     given(feed([HAWKS, FOXES])),
   );
   assert.ok("error" in miss);
-  assert.match(miss.error, /no open report/);
+  assert.match(miss.error, /spells the team differently, or the team has no open report/);
   assert.deepEqual(miss.teams, ["River Hawks", "Mesa Foxes"]);
   const both = await readLeagueInjuriesForChat(
     { league: "nba", team: "River" },
@@ -162,6 +162,7 @@ void test("no team, several teams and an empty feed are each said plainly, never
   );
   assert.ok("error" in both);
   assert.deepEqual(both.teams, ["River Hawks", "River Otters"]);
+  assert.match(both.error, /River Hawks, River Otters\./);
   const empty = await readLeagueInjuriesForChat({ league: "nba", team: "a" }, given({}));
   assert.match("error" in empty ? empty.error : "", /does not mean that nobody is hurt/);
 });
@@ -170,4 +171,22 @@ void test("a failed fetch is thrown, so the chat says the read failed", async ()
   await assert.rejects(
     readLeagueInjuriesForChat({ league: "nba", team: "a" }, () => Promise.reject(new Error("x"))),
   );
+});
+
+void test("a longer name than the feed's finds the team by its nickname, the longest one winning", () => {
+  const t = (displayName: string) => ({ displayName, injuries: [item()] });
+  const teams = parseLeagueInjuries(
+    feed([
+      t("LA Clippers"),
+      t("Vegas Golden Knights"),
+      t("Boston Red Sox"),
+      t("Chicago White Sox"),
+    ]),
+  );
+  const names = (q: string) => injuryTeamsMatching(teams, q).map((x) => x.name);
+  assert.deepEqual(names("Los Angeles Clippers"), ["LA Clippers"]);
+  assert.deepEqual(names("Las Vegas Golden Knights"), ["Vegas Golden Knights"]);
+  assert.deepEqual(names("the Boston Red Sox"), ["Boston Red Sox"]);
+  assert.deepEqual(names("Sox"), ["Boston Red Sox", "Chicago White Sox"]);
+  assert.deepEqual(names("Zebras"), []);
 });

@@ -302,6 +302,7 @@ async function runAgentCase(
         return AGENT_OWN[tool] ?? made;
       },
       research: (tool, input) => read(tool, input),
+      leagueRead: (tool, input) => read(tool, input),
       record: () => undefined,
       now: () => now,
     },

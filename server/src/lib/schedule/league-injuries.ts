@@ -2,7 +2,7 @@
  * Open injury reports for a schedule league, read from ESPN's free site API
  * when the chat asks (founder, 2026-12-30: use the free ESPN data).
  *
- * Nothing is stored: one call returns a league's whole report, kept in
+ * This read stores nothing (a chat keeps its own results, as for every read): one call returns a league's whole report, kept in
  * memory for a few minutes. Only leagues whose report ESPN fills are
  * offered; soccer and college basketball come back empty there, and college
  * football lists a handful of players, which would read as "nobody else is
@@ -112,7 +112,19 @@ const norm = (s: string | null | undefined): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
-/** "celtics", "Boston" and "BOS" all find Boston. An exact abbreviation wins. */
+/** The ends of a name, longest first: "Vegas Golden Knights" gives "goldenknights" and "knights". */
+const nicknames = (name: string): string[] =>
+  name
+    .split(/\s+/)
+    .map((_, i, words) => norm(words.slice(i + 1).join(" ")))
+    .filter((s) => s.length >= 3);
+
+/**
+ * "celtics", "Boston" and "BOS" all find Boston. An exact abbreviation or
+ * name wins; then a part of the name; then a longer name that ends with the
+ * team's nickname ("Los Angeles Clippers" for the feed's "LA Clippers"), the
+ * longest nickname winning ("Boston Red Sox" is not the White Sox).
+ */
 export function injuryTeamsMatching(
   teams: readonly LeagueInjuryTeam[],
   query: string,
@@ -121,7 +133,15 @@ export function injuryTeamsMatching(
   if (q === "") return [];
   const exact = teams.filter((t) => norm(t.abbreviation) === q || norm(t.name) === q);
   if (exact.length > 0) return exact;
-  return q.length < 3 ? [] : teams.filter((t) => norm(t.name).includes(q));
+  if (q.length < 3) return [];
+  const part = teams.filter((t) => norm(t.name).includes(q));
+  if (part.length > 0) return part;
+  const scored = teams.map((t) => ({
+    t,
+    score: nicknames(t.name).find((n) => q.includes(n))?.length ?? 0,
+  }));
+  const best = Math.max(0, ...scored.map((s) => s.score));
+  return best === 0 ? [] : scored.filter((s) => s.score === best).map((s) => s.t);
 }
 
 export type LeagueInjuriesFetch = (league: RegistryLeague) => Promise<unknown>;
@@ -180,8 +200,11 @@ export async function readLeagueInjuriesForChat(
     return {
       error:
         hits.length === 0
-          ? `No ${league.displayName} team with an open injury report matches that name. A team that is not listed has no open report.`
-          : "More than one team matches that name. Pass one of the listed teams.",
+          ? `That name was not found in the ${league.displayName} injury report. Either the report spells the team differently, or the team has no open report.`
+          : `More than one team matches that name: ${hits
+              .slice(0, 6)
+              .map((t) => t.name)
+              .join(", ")}.`,
       teams: (hits.length === 0 ? teams : hits).map((t) => t.name),
     };
   }

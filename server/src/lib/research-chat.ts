@@ -162,7 +162,7 @@ const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_league_injuries",
     description:
-      "Open injury reports for one NBA, WNBA, MLB or NHL team, read now from ESPN's free feed: each listed player's position, status (out, doubtful, questionable, probable, day_to_day, ir, suspended), the injury in the feed's own short words, when the report was last updated and expectedReturn (a date) when the feed gives one. Facts only: a player who is not listed is not confirmed healthy, and nothing here is a probability or a pick. Free and read-only. Not for the NFL (use get_player_injury_status), and not available for college teams or soccer clubs.",
+      "Open injury reports for one NBA, WNBA, MLB or NHL team, read now from ESPN's free feed: each listed player's position, status (out, doubtful, questionable, probable, day_to_day, ir, suspended), the injury in the feed's own short words, when the report was last updated (providerUpdatedAt: out of season a report can be months old, so give its date) and expectedReturn (a date) when the feed gives one. Facts only: a player who is not listed is not confirmed healthy, and nothing here is a probability or a pick. Free and read-only. Not for the NFL (use get_player_injury_status), and not available for college teams or soccer clubs.",
     input_schema: {
       type: "object",
       properties: {
