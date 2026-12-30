@@ -121,6 +121,9 @@ const words = (s: string): string[] =>
     .split(/[^a-z0-9]+/)
     .filter((w) => w !== "");
 
+/** The last words that two teams of one league share (Boston Red Sox, Chicago White Sox). */
+const SHARED_LAST_WORDS: ReadonlySet<string> = new Set(["sox"]);
+
 const startsAt = (hay: readonly string[], needle: readonly string[], at: number): boolean =>
   needle.every((w, k) => hay[at + k] === w);
 
@@ -150,6 +153,8 @@ export function injuryTeamsMatching(
     const name = words(t.name);
     for (let from = 0; from < name.length; from++) {
       const tail = name.slice(from);
+      // A last word two teams share is not a name by itself: "Red Sox" is not the White Sox.
+      if (tail.length === 1 && name.length > 1 && SHARED_LAST_WORDS.has(tail[0] ?? "")) continue;
       if (tail.length <= asked.length && startsAt(asked, tail, asked.length - tail.length))
         return tail.length;
     }

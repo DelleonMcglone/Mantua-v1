@@ -209,6 +209,12 @@ void test("a team that is not in the report never finds another whose name sits 
   assert.deepEqual(names("Boston Red Sox"), []);
   assert.deepEqual(names("Red Sox"), []);
   assert.deepEqual(names("Nets"), ["Brooklyn Nets"]);
+  const sox = parseLeagueInjuries(feed([t("Chicago White Sox")]));
+  const one = (q: string) => injuryTeamsMatching(sox, q).map((x) => x.name);
+  assert.deepEqual(one("Boston Red Sox"), []);
+  assert.deepEqual(one("Red Sox"), []);
+  assert.deepEqual(one("the Chicago White Sox"), ["Chicago White Sox"]);
+  assert.deepEqual(one("Chi White Sox"), ["Chicago White Sox"]);
   assert.deepEqual(names("Oakland Athletics"), ["Athletics"]);
   assert.deepEqual(names("LA"), ["LA Lakers", "LA Clippers"]);
   assert.deepEqual(names("Los Angeles Lakers"), ["LA Lakers"]);
