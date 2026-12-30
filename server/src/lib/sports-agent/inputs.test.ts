@@ -181,7 +181,7 @@ void test("a team of another league is never taken for an NFL one", async () => 
     },
     (team) =>
       Promise.resolve(
-        /miami|heat|bulls|panthers/i.test(team)
+        /miami|heat|bulls|panthers|louis|diego|oakland/i.test(team)
           ? {
               status: "ok",
               providerEventId: "2",
@@ -208,7 +208,8 @@ void test("a team of another league is never taken for an NFL one", async () => 
     "New York Giants",
     "Las Vegas Raiders",
   ]);
-  for (const team of ["New York", "Miami", "Springfield Isotopes"])
+  const refused = ["New York", "Miami", "Springfield Isotopes"];
+  for (const team of [...refused, "St. Louis", "St Louis", "San Diego", "Oakland", "LA"])
     assert.equal((await side(team, undefined, false)).ok, false, team);
 });
 

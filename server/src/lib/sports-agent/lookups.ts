@@ -14,7 +14,7 @@ import {
 import { findScheduleTeamGame } from "../schedule/team-game.ts";
 import { getGame, getMarketOverview } from "../sports/agent-sports-tools.ts";
 import { readMarketPositions } from "../sports/market-positions.ts";
-import { NFL_NAMES, nflTeamsNamed } from "../sports/nfl-team-words.ts";
+import { KNOWN_TEAM_NAMES, NFL_NAMES, nflTeamsNamed } from "../sports/nfl-team-words.ts";
 import { type Lookups, NotResolved } from "./inputs.ts";
 import { namesOf } from "./named.ts";
 
@@ -31,14 +31,18 @@ interface OverviewMarket {
  */
 export function sideFinder(nfl: PaperSideLookup, schedule: ScheduleSideLookup): Lookups["side"] {
   return async (team, league, draw) => {
-    const codes = nflTeamsNamed(team);
+    // "LA" is the Rams' code in the data, and two teams' city to a user.
+    const words = team.trim().toLowerCase() === "la" ? "Los Angeles" : team;
+    const codes = nflTeamsNamed(words);
     if (league === "nfl" && codes.length === 0)
       return { ok: false, reason: `"${team}" is not an NFL team Mantua knows.` };
     if ((league === undefined || league === "nfl") && codes.length > 1)
       return { ok: false, reason: `"${team}" fits more than one NFL team. Say which one.` };
     const full = NFL_NAMES.get(codes[0] ?? "");
     const elsewhere = league !== undefined && league !== "nfl";
-    const city = full?.toLowerCase().startsWith(`${team.trim().toLowerCase()} `) ?? false;
+    const start = `${team.trim().toLowerCase().replace(/^the /, "")} `;
+    // Former cities too: "St. Louis" is the Rams only when nobody else plays there.
+    const city = KNOWN_TEAM_NAMES.some((n) => n.toLowerCase().startsWith(start));
     if (!elsewhere && city && (await schedule(team, undefined)).status !== "not_found")
       return { ok: false, reason: `"${team}" fits teams in more than one league. Say which team.` };
     const ofNfl = !elsewhere && full !== undefined;
