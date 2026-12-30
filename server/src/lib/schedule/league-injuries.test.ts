@@ -99,7 +99,8 @@ void test("a team is found by abbreviation, full name or part of the name", () =
   assert.deepEqual(names("RIV"), ["River Hawks"]);
   assert.deepEqual(names("hawks"), ["River Hawks"]);
   assert.deepEqual(names("Mesa Foxes"), ["Mesa Foxes"]);
-  assert.deepEqual(names("es"), [], "two letters match no part of a name");
+  assert.deepEqual(names("es"), [], "part of a word matches nothing");
+  assert.deepEqual(names("Haw"), []);
   assert.deepEqual(names(""), []);
 });
 
@@ -189,4 +190,26 @@ void test("a longer name than the feed's finds the team by its nickname, the lon
   assert.deepEqual(names("the Boston Red Sox"), ["Boston Red Sox"]);
   assert.deepEqual(names("Sox"), ["Boston Red Sox", "Chicago White Sox"]);
   assert.deepEqual(names("Zebras"), []);
+});
+
+void test("a team that is not in the report never finds another whose name sits inside its own", () => {
+  const t = (displayName: string) => ({ displayName, injuries: [item()] });
+  const teams = parseLeagueInjuries(
+    feed([
+      t("Brooklyn Nets"),
+      t("Cincinnati Reds"),
+      t("Athletics"),
+      t("LA Lakers"),
+      t("LA Clippers"),
+    ]),
+  );
+  const names = (q: string) => injuryTeamsMatching(teams, q).map((x) => x.name);
+  assert.deepEqual(names("Charlotte Hornets"), []);
+  assert.deepEqual(names("Hornets"), []);
+  assert.deepEqual(names("Boston Red Sox"), []);
+  assert.deepEqual(names("Red Sox"), []);
+  assert.deepEqual(names("Nets"), ["Brooklyn Nets"]);
+  assert.deepEqual(names("Oakland Athletics"), ["Athletics"]);
+  assert.deepEqual(names("LA"), ["LA Lakers", "LA Clippers"]);
+  assert.deepEqual(names("Los Angeles Lakers"), ["LA Lakers"]);
 });

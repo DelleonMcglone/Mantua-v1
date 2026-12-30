@@ -112,18 +112,24 @@ const norm = (s: string | null | undefined): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
-/** The ends of a name, longest first: "Vegas Golden Knights" gives "goldenknights" and "knights". */
-const nicknames = (name: string): string[] =>
-  name
-    .split(/\s+/)
-    .map((_, i, words) => norm(words.slice(i + 1).join(" ")))
-    .filter((s) => s.length >= 3);
+/** A name as whole words: "St. Louis Blues" is st, louis, blues. */
+const words = (s: string): string[] =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w !== "");
+
+const startsAt = (hay: readonly string[], needle: readonly string[], at: number): boolean =>
+  needle.every((w, k) => hay[at + k] === w);
 
 /**
  * "celtics", "Boston" and "BOS" all find Boston. An exact abbreviation or
- * name wins; then a part of the name; then a longer name that ends with the
- * team's nickname ("Los Angeles Clippers" for the feed's "LA Clippers"), the
- * longest nickname winning ("Boston Red Sox" is not the White Sox).
+ * name wins; then the asked words found together in the name; then a longer
+ * name that ends with the feed's ("Los Angeles Clippers" for "LA Clippers",
+ * "Oakland Athletics" for "Athletics"), the longest ending winning. Whole
+ * words only: "Hornets" is never the Nets, and "Red Sox" never the Reds.
  */
 export function injuryTeamsMatching(
   teams: readonly LeagueInjuryTeam[],
@@ -133,15 +139,25 @@ export function injuryTeamsMatching(
   if (q === "") return [];
   const exact = teams.filter((t) => norm(t.abbreviation) === q || norm(t.name) === q);
   if (exact.length > 0) return exact;
-  if (q.length < 3) return [];
-  const part = teams.filter((t) => norm(t.name).includes(q));
+  const asked = words(query);
+  const part = teams.filter((t) => {
+    const name = words(t.name);
+    return name.some((_, at) => startsAt(name, asked, at));
+  });
   if (part.length > 0) return part;
-  const scored = teams.map((t) => ({
-    t,
-    score: nicknames(t.name).find((n) => q.includes(n))?.length ?? 0,
-  }));
-  const best = Math.max(0, ...scored.map((s) => s.score));
-  return best === 0 ? [] : scored.filter((s) => s.score === best).map((s) => s.t);
+  /** How many of the name's last words the asked name ends with. */
+  const ending = (t: LeagueInjuryTeam): number => {
+    const name = words(t.name);
+    for (let from = 0; from < name.length; from++) {
+      const tail = name.slice(from);
+      if (tail.length <= asked.length && startsAt(asked, tail, asked.length - tail.length))
+        return tail.length;
+    }
+    return 0;
+  };
+  const scored = teams.map((t) => ({ t, score: ending(t) }));
+  const best = Math.max(0, ...scored.map((x) => x.score));
+  return best === 0 ? [] : scored.filter((x) => x.score === best).map((x) => x.t);
 }
 
 export type LeagueInjuriesFetch = (league: RegistryLeague) => Promise<unknown>;
