@@ -4342,6 +4342,8 @@ The founder specified removing the landing page, letting visitors ask the home c
 
 **Known remainder.** The list of the operator's decisions is their own record and is given to the model in a later request, without the game. A decision made in between shows in it. So when the operator asked for one on two named teams, a new entry tells the model that they meet, and a preview listed in it that the contract had data. It gives no time, price, score or figure.
 
+On a league's page, the button on a game row, and the offer for the game in view, send that game's two team names as the reader's question. The game in view can be one the page opened on by itself. The home page's featured game, which Mantua picks, sends one team.
+
 **Also changes with the switches off:** the questions the home chat offers under a chart name one team, and only one the reader named.
 
 **Open, for the founder and counsel:** written permission to send each of The Odds API, ESPN, Sportradar, nflverse, Polymarket and Kalshi data to a model provider. Until then the model cannot talk about those figures; the cards carry them.

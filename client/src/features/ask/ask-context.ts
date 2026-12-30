@@ -17,8 +17,10 @@ export interface AskContextInput {
   /** The league a market route shows, and whether it has markets. */
   league?: { label: string; tradable: boolean } | null;
   /** The home page's Featured Matchup, its two sides already in the card's
-   *  order and joined the card's way ("A at B", or "A vs B" in soccer). */
-  featured?: { matchup: string; league: string; tradable: boolean } | null;
+   *  order and joined the card's way ("A at B", or "A vs B" in soccer), and
+   *  the one team its question names: Mantua chose this game, so its question
+   *  does not tell the model who plays whom (D-203). */
+  featured?: { matchup: string; team: string; league: string; tradable: boolean } | null;
   authenticated: boolean;
 }
 
@@ -52,13 +54,18 @@ export function askContext(input: AskContextInput): AskContext | null {
     };
   }
   if (input.routeKind === "home" && input.featured) {
-    const { matchup, league, tradable } = input.featured;
+    const { matchup, team, league, tradable } = input.featured;
     return tradable
-      ? { label: matchup, cta: "Analyze this game", prompt: `Analyze ${matchup}`, view: "analyze" }
+      ? {
+          label: matchup,
+          cta: "Analyze this game",
+          prompt: `Analyze the ${team} game`,
+          view: "analyze",
+        }
       : {
           label: matchup,
           cta: "About this game",
-          prompt: `Tell me about today's ${league} game, ${matchup}`,
+          prompt: `Tell me about the ${team} game (${league})`,
           view: "analyze",
         };
   }

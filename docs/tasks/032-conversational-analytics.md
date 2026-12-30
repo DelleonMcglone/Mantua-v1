@@ -84,6 +84,9 @@ credential capability.
 
 ## Evaluation
 
+(Since 2026-12-29, D-203: the workflow runs the controlled evaluation on
+made-up data instead, `scripts/agent-infra-eval.ts`. What follows is history.)
+
 `docs/assistant/eval-set.json`: 119 questions — every tool (60), the
 Sunday slate example (5), multi-step (10), follow-ups (4), ambiguous (10),
 no-trade weeks (5), missing data (5), opinions (3), long slates (2) and

@@ -61,28 +61,38 @@ test("the home page offers the Featured Matchup: analysis only where there is a 
   const facts = askContext({
     routeKind: "home",
     game: null,
-    featured: { matchup: "Miami Heat at Denver Nuggets", league: "NBA", tradable: false },
+    featured: {
+      matchup: "Miami Heat at Denver Nuggets",
+      team: "Denver Nuggets",
+      league: "NBA",
+      tradable: false,
+    },
     authenticated: false,
   });
   assert.deepEqual(facts, {
     label: "Miami Heat at Denver Nuggets",
     cta: "About this game",
-    prompt: "Tell me about today's NBA game, Miami Heat at Denver Nuggets",
+    prompt: "Tell me about the Denver Nuggets game (NBA)",
     view: "analyze",
   });
   const market = askContext({
     routeKind: "home",
     game: null,
-    featured: { matchup: "Kansas City Chiefs at Las Vegas Raiders", league: "NFL", tradable: true },
+    featured: {
+      matchup: "Kansas City Chiefs at Las Vegas Raiders",
+      team: "Las Vegas Raiders",
+      league: "NFL",
+      tradable: true,
+    },
     authenticated: false,
   });
-  assert.equal(market?.prompt, "Analyze Kansas City Chiefs at Las Vegas Raiders");
+  assert.equal(market?.prompt, "Analyze the Las Vegas Raiders game");
   // Not offered away from the home page, or with no game featured.
   assert.equal(
     askContext({
       routeKind: "discover",
       game: null,
-      featured: { matchup: "A at B", league: "NBA", tradable: false },
+      featured: { matchup: "A at B", team: "B", league: "NBA", tradable: false },
       authenticated: false,
     }),
     null,
@@ -136,6 +146,7 @@ test("the page offer hides after a question and returns for a new page", () => {
     game: null,
     featured: {
       matchup: "Los Angeles Lakers at Minnesota Timberwolves",
+      team: "Minnesota Timberwolves",
       league: "NBA",
       tradable: false,
     },
