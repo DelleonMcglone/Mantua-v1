@@ -648,3 +648,16 @@ void it("the comparison has teeth: a result that differs between the loops is ca
     }),
   );
 });
+
+void it("D-205: an answer is stored with the mark while the founder's overrides are on, and without it when off", async () => {
+  const scenario = { steps: [use("assess_contract", { contractId: "c-1" }, "t1"), say(GOOD)] };
+  process.env["FOUNDER_SOURCE_OVERRIDES"] = "1";
+  try {
+    const { now } = await onBoth(scenario);
+    assert.equal(now.answer?.checks.founderOverrides, true);
+  } finally {
+    delete process.env["FOUNDER_SOURCE_OVERRIDES"];
+  }
+  const { now } = await onBoth(scenario);
+  assert.equal(now.answer?.checks.founderOverrides, undefined);
+});

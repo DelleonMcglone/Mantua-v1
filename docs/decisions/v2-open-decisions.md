@@ -4377,3 +4377,13 @@ A written permission from ESPN, Kalshi or Sportradar changes its row; nothing el
 **Not changed:** live trading permissions, forecasting gates, risk controls, `INFERENCE_GATE` (unset, for the earlier loops only), support chat, and model training on ESPN data (its terms exclude it). `RESEARCH_AGENTS` stays off: its agents read ESPN and Sportradar.
 
 **For the founder and counsel.** The standard Kalshi and Sportradar terms also bear on showing and storing their data in Mantua, which was so before this entry. That is not changed here.
+
+## D-205 — ESPN, Kalshi and Sportradar free API data goes to the model, on the founder's decision (founder, 2026-12-30)
+
+**Decision.** The founder directed that whatever free API data is available from ESPN, Kalshi and Sportradar be used everywhere, the AI model included, and that data which is not free or not available to Mantua is not used. The founder's stated grounds: ESPN's API is free and public; the founder holds Kalshi's written approval to use its free API data; the founder has an account with Sportradar. This changes the three "No" rows of D-204's table.
+
+**What is recorded, and what is not.** No permission document from any of the three is on file in the repository. Each provider's published terms, as read on 2026-12-29, say otherwise (D-204's table has the clauses). The rights registry therefore keeps each entry as `prohibited` with its clause, and adds an `override` naming this decision. The reading of the terms and the risk are the founder's. Filing the documents would let each entry be changed to `authorized` on its own evidence.
+
+**How it works.** One switch, `FOUNDER_SOURCE_OVERRIDES=1` (read in `rights-registry.ts`). On: the three sources count as authorized for `external_inference` to Anthropic, so every tool result they are in reaches the model whole, in the home chat, the Sports Agent and the operator assistant. Unset and redeployed: the providers' terms as read apply again. That is the rollback if a provider objects; no code change is needed, and answers stored while the switch was on are kept from the model afterwards.
+
+**Not changed.** Model training on ESPN data (suspended, D-191), settlement, the evaluation corpus, the Kalshi research archive, the Sportradar trial products (hard-coded `prohibited`), X and Reddit, live trading permissions, forecasting gates and risk controls. The controlled evaluation still runs with the switch off: it tests that withholding works, which the rollback depends on.

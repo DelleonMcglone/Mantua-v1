@@ -17,6 +17,8 @@ const out = arg("out") || "agent-infra-eval";
 const only = new Set(arg("only").split(",").filter(Boolean));
 const AT_ONCE = 4;
 
+// The evaluation tests that withholding works: it runs on the providers' terms as read (D-205).
+delete process.env["FOUNDER_SOURCE_OVERRIDES"];
 if (!process.env["ANTHROPIC_API_KEY"]) throw new Error("ANTHROPIC_API_KEY is not set");
 const anthropic = guardInference(new Anthropic(), {
   destination: "anthropic",

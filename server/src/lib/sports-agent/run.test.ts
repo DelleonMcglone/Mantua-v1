@@ -541,3 +541,18 @@ void test("a read asked for wrongly is told so, in fixed words", async () => {
   assert.ok(r.body.includes(BAD_ARGS));
   assert.doesNotMatch(r.body, /Too big/);
 });
+
+void test("D-205: with the founder's overrides on, a restricted read reaches the model whole; off, it does not", async () => {
+  const turn = () => ask([use("get_player_injury_status", { team: "Bears" }), say(GOOD)]);
+  process.env["FOUNDER_SOURCE_OVERRIDES"] = "1";
+  try {
+    const on = await turn();
+    assert.ok(on.body.includes(PLANTED), "the model is sent the result");
+    assert.ok(JSON.stringify(on.events).includes(PLANTED), "and the page still draws it");
+  } finally {
+    delete process.env["FOUNDER_SOURCE_OVERRIDES"];
+  }
+  const off = await turn();
+  assert.ok(!off.body.includes(PLANTED));
+  assert.ok(JSON.stringify(off.events).includes(PLANTED));
+});

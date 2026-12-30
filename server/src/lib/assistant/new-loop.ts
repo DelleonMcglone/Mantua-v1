@@ -37,6 +37,7 @@ import {
 } from "../agent-infra/tool-loop.ts";
 import type { UsageRecorder } from "../agent-infra/usage-recorder.ts";
 import { withheldSummary } from "../agent-infra/withholding.ts";
+import { founderOverridesOn } from "../data-sources/rights-registry.ts";
 import { deniedSources, type Violation, WITHHELD_TEXT } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
 import { logger } from "../logger.ts";
@@ -372,6 +373,8 @@ export async function converseOnNewLoop(
     );
   const sources = sourcesOf(turn.trace);
   const withheld = withheldSummary(turn.viewed);
+  // The whole turn is marked, not its own reads alone: it may restate an earlier marked answer.
+  const marked = founderOverridesOn() ? { founderOverrides: true as const } : {};
   const unread = turn.viewed.map((v) => v.resultId);
   const line = actionsLine(sources);
   /** Mantua's own words come last, whatever the answer is or says. */
@@ -383,7 +386,7 @@ export async function converseOnNewLoop(
         mode: turn.mode === "regenerated" ? "regenerated" : "model",
         text: withLine(turn.text),
         sources,
-        checks: { faithfulness: turn.faithfulness, rules: [], rewriteReasons, withheld },
+        checks: { faithfulness: turn.faithfulness, rules: [], rewriteReasons, withheld, ...marked },
         unread,
         focus: next,
       };
@@ -393,7 +396,7 @@ export async function converseOnNewLoop(
         mode: "refusal",
         text: withLine(MODEL_REFUSED),
         sources,
-        checks: { faithfulness: null, rules: [], withheld },
+        checks: { faithfulness: null, rules: [], withheld, ...marked },
         unread,
         focus: next,
       };
@@ -414,6 +417,7 @@ export async function converseOnNewLoop(
           rules: turn.end === "not_checked" ? failed : [...failed, ...turn.problems.slice(-1)],
           rewriteReasons,
           withheld,
+          ...marked,
         },
         focus: next,
       };

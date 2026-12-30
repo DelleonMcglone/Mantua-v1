@@ -36,6 +36,8 @@ export interface Answer {
     rewriteReasons?: string[];
     /** Set on the new loop alone: what the model was not given, by tool. Its presence marks the turn as screened. */
     withheld?: WithheldTool[];
+    /** D-205: written while the founder's overrides were on, so it may hold what they opened. */
+    founderOverrides?: true;
   };
   /** The results shown to the operator that the model was given only a view of. */
   unread?: string[];
