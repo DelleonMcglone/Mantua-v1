@@ -5,6 +5,7 @@
  * and the ops assistant keeps it with the stored turn.
  */
 
+import { founderOverridesOn } from "../data-sources/rights-registry.ts";
 import { logger } from "../logger.ts";
 import type { ViewedResult } from "./tool-loop.ts";
 import type { UsageSurface } from "./usage-record.ts";
@@ -37,6 +38,8 @@ export function logWithheld(surface: UsageSurface, withheld: readonly WithheldTo
       surface,
       destination: "anthropic",
       mode: "enforce",
+      // D-205: with the overrides on, ESPN, Kalshi and Sportradar results were sent whole.
+      founderOverrides: founderOverridesOn(),
       withheld: withheld.length > 0,
       results: withheld.reduce((n, w) => n + w.results, 0),
       chars: withheld.reduce((n, w) => n + w.chars, 0),

@@ -84,8 +84,9 @@ const D205 =
 
 /**
  * The one switch of the founder's overrides. Read here because `env.ts` is
- * under the review freeze. Anything but "1" is the providers' terms as read:
- * unset it and the next request withholds those sources again.
+ * under the review freeze. Anything but "1" is the providers' terms as read.
+ * On Vercel a changed variable reaches a function only with a new deployment:
+ * to roll back, remove it and redeploy.
  */
 export const founderOverridesOn = (value = process.env["FOUNDER_SOURCE_OVERRIDES"]): boolean =>
   value === "1";
@@ -438,7 +439,14 @@ export interface RightsRecord {
   /** How and when the licence was read; null when it was not. */
   licensingEvidence: string | null;
   upstream: string | null;
-  uses: { category: UsageCategory; destination?: string; permission: Permission; where: string }[];
+  uses: {
+    category: UsageCategory;
+    destination?: string;
+    permission: Permission;
+    where: string;
+    /** D-205: a founder's override of `permission`, in force while its switch is on. */
+    override?: string;
+  }[];
   /** External destinations this source's content may be sent to. */
   authorizedDestinations: InferenceDestination[];
   retention: Retention;
@@ -470,6 +478,7 @@ export function rightsRecord(sourceId: string): RightsRecord | undefined {
         destination,
         permission: recorded.permission,
         where: recorded.where,
+        ...(recorded.override === undefined ? {} : { override: recorded.override }),
       });
   }
   return {
