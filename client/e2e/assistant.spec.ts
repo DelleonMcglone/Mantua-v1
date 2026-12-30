@@ -68,3 +68,18 @@ test("a conversation resumes by its id; there is no live option on the page", as
   await expect(page.getByRole("button", { name: /live/i })).toHaveCount(0);
   await expect(page.getByText("Paper trading only: there is no live trading.")).toBeVisible();
 });
+
+test("figures the model did not read are drawn as tables under the answer", async ({ page }) => {
+  await open(page);
+  await ask(page, "Show me the figures for this week");
+  const block = page.getByRole("region", { name: "Figures behind this answer" });
+  await expect(block.getByRole("heading", { name: "Figures behind this answer" })).toBeVisible();
+  await expect(block).toContainText("Shown by Mantua. The AI model did not read these.");
+  await expect(block.getByRole("table", { name: "pnl (R1): positions" })).toContainText(
+    "Harbor Gulls to win",
+  );
+  // An answer without them has no such block.
+  await ask(page, "Analyze today's slate");
+  await expect(page.getByText("Mantua's call on Jets at Dolphins")).toBeVisible();
+  await expect(block).toHaveCount(1);
+});

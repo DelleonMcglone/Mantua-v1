@@ -150,7 +150,7 @@ const callers: Record<
   },
   assistant: {
     first: { name: "research_findings", input: { note: "first" } },
-    second: { name: "risk_status", input: { note: SECRET } },
+    second: { name: "get_platform_status", input: { note: SECRET } },
     restricted: true,
     run: (f) =>
       converse(
@@ -158,7 +158,7 @@ const callers: Record<
         [],
         { gameIds: [], note: null },
         { create: (p) => f.messages.create(p) },
-        ["research_findings", "risk_status"].map((name) => ({
+        ["research_findings", "get_platform_status"].map((name) => ({
           name,
           description: "[synthetic]",
           kind: "read" as const,

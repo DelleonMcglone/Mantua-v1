@@ -1,3 +1,4 @@
+import { DataBlock } from "./DataBlock.tsx";
 import { modeNote, sourceLine, type Entry } from "./assistant-core.ts";
 
 /**
@@ -22,6 +23,7 @@ export function Transcript({ entries }: { entries: Entry[] }) {
             <div data-mode={e.reply.mode} className="whitespace-pre-wrap text-sm">
               <strong>Mantua:</strong> {e.reply.text}
             </div>
+            {e.reply.data && <DataBlock data={e.reply.data} />}
             {note && <p className="text-xs text-text-dim">{note}</p>}
             {e.reply.notice && (
               <p role="status" className="text-xs text-text-dim">

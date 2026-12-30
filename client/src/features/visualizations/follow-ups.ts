@@ -10,8 +10,12 @@
  *
  * A turn offers few prompts: at most two per chart and three in all, none
  * repeated, and never a question already asked in the thread. Pure.
+ *
+ * The text is sent as the reader's own words, which reach an AI model, and
+ * a feed's data may not. So a prompt names a team only when the reader has
+ * named it in the thread, and never says which team it plays.
  */
-import { isTeamName } from "./nfl-teams.ts";
+import { isNamedIn, isTeamName } from "./nfl-teams.ts";
 import type { Visualization } from "./visualization-types.ts";
 
 export interface FollowUp {
@@ -34,21 +38,30 @@ export function safeName(name: string | null | undefined): string | null {
 
 const up = (label: string, text: string): FollowUp => ({ label, text });
 
-/** "<away> at <home>", when both are team names. */
-function matchup(away: string, home: string): string | null {
-  const a = safeName(away);
-  const h = safeName(home);
-  return a && h ? `${a} at ${h}` : null;
+/**
+ * @param sides the game's teams, as a result names them
+ * @param asked every question the reader has asked in the thread
+ * @returns "the Bears game" for the side the reader named, or null when they named neither
+ */
+export function gameInOwnWords(
+  sides: readonly (string | null | undefined)[],
+  asked: readonly string[],
+): string | null {
+  const names = sides.map(safeName);
+  if (names.some((n) => n === null)) return null;
+  const own = names.find((n) => n !== null && isNamedIn(n, asked));
+  return own ? `the ${own} game` : null;
 }
 
 /**
  * @param viz one visualization of the turn
+ * @param asked every question the reader has asked in the thread
  * @returns the prompts that chart offers, most useful first
  */
-export function followUpsFor(viz: Visualization): FollowUp[] {
+export function followUpsFor(viz: Visualization, asked: readonly string[]): FollowUp[] {
   switch (viz.kind) {
     case "matchup_probability": {
-      const game = matchup(viz.away, viz.home);
+      const game = gameInOwnWords([viz.away, viz.home], asked);
       if (!game) return [];
       return [
         up("How has the line moved?", `How has the line moved for ${game}?`),
@@ -58,7 +71,7 @@ export function followUpsFor(viz: Visualization): FollowUp[] {
     case "team_comparison": {
       const left = safeName(viz.left);
       const right = safeName(viz.right);
-      if (!left || !right) return [];
+      if (!left || !right || ![left, right].every((t) => isNamedIn(t, asked))) return [];
       return [
         up(
           "Both teams against the market",
@@ -68,20 +81,20 @@ export function followUpsFor(viz: Visualization): FollowUp[] {
     }
     case "divergence": {
       const top = safeName(viz.rows[0]?.outcome);
-      return top ? [up(`Analyze ${top}`, `Analyze the ${top} game`)] : [];
+      return top && isNamedIn(top, asked) ? [up(`Analyze ${top}`, `Analyze the ${top} game`)] : [];
     }
     case "venue_comparison":
       return [up("Which games have the widest gaps?", "Which games have the widest gaps today?")];
     case "probability_history": {
       const outcome = safeName(viz.outcome);
-      return outcome
+      return outcome && isNamedIn(outcome, asked)
         ? [up(`Research ${outcome} further`, `Research the ${outcome} game further`)]
         : [];
     }
     case "live_game": {
-      const game = matchup(viz.away, viz.home);
+      const game = gameInOwnWords([viz.away, viz.home], asked);
       if (!game || viz.state !== "in play") return [];
-      return [up("Analyze this quarter", `Analyze the current quarter of ${game}`)];
+      return [up("Show it by quarter", `Show ${game} by quarter`)];
     }
     case "ev_simulator":
       return [up("How accurate is Mantua?", "How accurate have Mantua's forecasts been?")];
@@ -116,7 +129,7 @@ export function turnFollowUps(
   const out: FollowUp[] = [];
   for (const v of ordered) {
     let fromChart = 0;
-    for (const f of followUpsFor(v)) {
+    for (const f of followUpsFor(v, asked)) {
       if (out.length >= MAX_FOLLOW_UPS_PER_TURN) return out;
       if (fromChart >= MAX_FOLLOW_UPS_PER_CHART) break;
       const key = canonical(f.text);

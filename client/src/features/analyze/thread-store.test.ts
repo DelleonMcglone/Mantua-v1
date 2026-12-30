@@ -72,6 +72,18 @@ void describe("the analyst thread survives a sign-in", () => {
     assert.equal(last.text, "The Bears.");
     assert.equal(last.steps[0]?.data, undefined);
   });
+  void it("keeps a card's flag, and marks one whose figures did not fit", () => {
+    const step = { id: "s1", tool: "get_game", status: "ok", display: "card" } as const;
+    const carded = thread({ steps: [{ ...step, data: { big: "x".repeat(200) } }] });
+    const whole = memory();
+    saveThread(whole, null, carded);
+    assert.deepEqual(loadThread(whole, null), carded);
+    const small = memory(320);
+    saveThread(small, null, carded);
+    const last = loadThread(small, null).at(-1);
+    assert.ok(last?.role === "chat");
+    assert.deepEqual(last.steps, [{ ...step, dropped: true }]);
+  });
   void it("names the question that was refused for want of a sign-in, and removes it for a retry", () => {
     assert.equal(questionAwaitingLogin(thread()), null);
     const refused = [

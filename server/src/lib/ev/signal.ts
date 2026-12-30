@@ -77,6 +77,10 @@ export function approvedSignal(
   return matches.length === 1 ? matches[0] : null;
 }
 
+/** @returns how many model signals the list approves; the consensus every model is judged against is not one */
+export const approvedModelSignals = (list: Eligibility): number =>
+  list.filter((e) => e.status === "approved" && e.signal !== BASELINE).length;
+
 const name = z
   .string()
   .min(1)

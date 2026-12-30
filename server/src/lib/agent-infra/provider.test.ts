@@ -284,7 +284,7 @@ const history = (): NeutralMessage[] => [
     role: "assistant",
     content: [
       use("t1", "get_game"),
-      use("t2", "risk_status"),
+      use("t2", "get_platform_status"),
       use("t3", "not_classified_anywhere"),
     ],
   },

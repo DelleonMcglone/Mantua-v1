@@ -48,3 +48,14 @@ const KNOWN: ReadonlySet<string> = new Set([...TEAMS, ...TEAMS.map(nickname)]);
 export function isTeamName(name: string): boolean {
   return KNOWN.has(name);
 }
+
+const escaped = (t: string): string => t.replace(/[^A-Za-z0-9 ]/g, "\\$&");
+const WORDS: ReadonlyMap<string, RegExp> = new Map(
+  TEAMS.map((t) => [nickname(t), new RegExp(`\\b${escaped(nickname(t))}\\b`, "i")]),
+);
+
+/** @returns whether the reader named this team, by its nickname, in a question of theirs */
+export const isNamedIn = (team: string, asked: readonly string[]): boolean => {
+  const word = WORDS.get(nickname(team));
+  return word !== undefined && asked.some((q) => word.test(q));
+};

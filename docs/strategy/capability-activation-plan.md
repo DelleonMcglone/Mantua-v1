@@ -760,12 +760,12 @@ None of them has been approved.
 
 **Per capability**
 
-| Capability             | Rollback                                                           | What remains afterwards                                                                                             |
-| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Market intelligence    | `MARKET_INTEL` off.                                                | One line per conversation or decision and game on `/ops/events`, which stays.                                       |
-| Portfolio intelligence | `PORTFOLIO_INTEL` off.                                             | One line per preview and answer on `/ops/events`; the readers are read only.                                        |
-| Simulated routing      | `EXEC_SIM_ROUTING` off.                                            | Rows in the 0092 table and its lines on `/ops/events`. They are simulation records, are not in the ledger and stay. |
-| Agent infrastructure   | `AGENT_INFRA` off: the existing loop, which is why it is retained. | Usage records in the 0093 table stay. Usage recording continues on the existing loop.                               |
+| Capability             | Rollback                                                       | What remains afterwards                                                                                             |
+| ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Market intelligence    | `MARKET_INTEL` off.                                            | One line per conversation or decision and game on `/ops/events`, which stays.                                       |
+| Portfolio intelligence | `PORTFOLIO_INTEL` off.                                         | One line per preview and answer on `/ops/events`; the readers are read only.                                        |
+| Simulated routing      | `EXEC_SIM_ROUTING` off.                                        | Rows in the 0092 table and its lines on `/ops/events`. They are simulation records, are not in the ledger and stay. |
+| Agent infrastructure   | `AGENT_INFRA` off, `AGENT_INFRA_CHAT` off: the existing loops. | Usage records in the 0093 table stay. Usage recording continues on the existing loop.                               |
 
 **Migrations are forward only.** 0092 and 0093 add tables and nothing else:
 no change to an existing table, so the previous code runs unchanged against
@@ -775,8 +775,8 @@ and proves it by running the previous commit's suite against the migrated
 database.
 
 **Rollback is rehearsed, not assumed.** Each Phase B acceptance includes one
-off-and-on cycle in production. For `AGENT_INFRA` the eval is run on both
-loops before activation, and the existing loop's tests keep running in CI for
+off-and-on cycle in production. For `AGENT_INFRA` a controlled evaluation on
+made-up data replaces the live run on both loops (D-203), and the existing loop's tests keep running in CI for
 as long as it exists.
 
 **After any deployment:** health, migration state by read-only check, a

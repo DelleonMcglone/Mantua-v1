@@ -21,6 +21,8 @@ export interface Reply {
   focus: { gameIds: string[]; note: string | null };
   /** Something the operator must know beside the answer; absent when there is nothing. */
   notice?: string;
+  /** The figures behind the answer, as markdown tables: the model did not read them. */
+  data?: string;
 }
 export interface Entry {
   message: string;

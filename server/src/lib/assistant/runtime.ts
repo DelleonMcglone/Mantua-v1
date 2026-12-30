@@ -11,6 +11,7 @@
  */
 
 import type Anthropic from "@anthropic-ai/sdk";
+import type { WithheldTool } from "../agent-infra/withholding.ts";
 import type { ModelClient } from "../research/agent/runtime.ts";
 import { checkFaithfulness, type Faithfulness } from "./faithful.ts";
 import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION } from "./prompt.ts";
@@ -29,7 +30,15 @@ export interface Answer {
   text: string;
   sources: (Sourced & { input: unknown })[];
   /** `rewriteReasons`: why the first answer was not shown (empty when it was) */
-  checks: { faithfulness: Faithfulness | null; rules: string[]; rewriteReasons?: string[] };
+  checks: {
+    faithfulness: Faithfulness | null;
+    rules: string[];
+    rewriteReasons?: string[];
+    /** Set on the new loop alone: what the model was not given, by tool. Its presence marks the turn as screened. */
+    withheld?: WithheldTool[];
+  };
+  /** The results shown to the operator that the model was given only a view of. */
+  unread?: string[];
   focus: Focus;
   model: string;
   promptVersion: string;

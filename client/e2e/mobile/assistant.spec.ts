@@ -29,3 +29,18 @@ test("the assistant reads on a phone: no sideways scroll, touch-sized controls",
     );
   expect(small).toEqual([]);
 });
+
+test("the figures under an answer scroll in their own box on a phone", async ({ page }) => {
+  await mockMobileApi(page);
+  await mockAssistantApi(page);
+  await page.goto("/ops/assistant");
+  await page.getByLabel("Operator key").fill("ops-key-e2e");
+  await page.getByLabel("Your question").fill("Show me the figures for this week");
+  await page.getByRole("button", { name: "Ask" }).tap();
+  const block = page.getByRole("region", { name: "Figures behind this answer" });
+  await expect(block.getByRole("table")).toHaveCount(2);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

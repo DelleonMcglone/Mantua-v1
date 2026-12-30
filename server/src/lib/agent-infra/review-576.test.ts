@@ -88,7 +88,7 @@ function gateTools() {
     },
   };
   const own: NeutralTool<Record<string, never>> = {
-    name: "risk_status",
+    name: "get_platform_status",
     description: "[synthetic] stands in for a tool over Mantua's own records",
     kind: "read",
     input: z.object({}),
@@ -111,7 +111,7 @@ void test("AI-1: two calls sharing one id are refused before anything runs; in e
       ? {
           toolCalls: [
             { id: "call_0", name: "get_game", input: {} },
-            { id: "call_0", name: "risk_status", input: {} },
+            { id: "call_0", name: "get_platform_status", input: {} },
           ],
         }
       : { text: "That is not available." },
@@ -139,7 +139,7 @@ void test("AI-1: the same scenario with distinct ids still runs, and the gate wi
       ? {
           toolCalls: [
             { id: "call_0", name: "get_game", input: {} },
-            { id: "call_1", name: "risk_status", input: {} },
+            { id: "call_1", name: "get_platform_status", input: {} },
           ],
         }
       : { text: "That is not available." },
@@ -163,7 +163,7 @@ void test("AI-1: an id already used earlier in the turn, an empty id and an id f
   const reused = gateTools();
   const p1 = rawProvider(APPROVED, (round) =>
     round === 1
-      ? { toolCalls: [{ id: "c1", name: "risk_status", input: {} }] }
+      ? { toolCalls: [{ id: "c1", name: "get_platform_status", input: {} }] }
       : round === 2
         ? { toolCalls: [{ id: "c1", name: "get_game", input: {} }] }
         : { text: "ok" },
@@ -197,7 +197,7 @@ void test("AI-1: an id already used earlier in the turn, an empty id and an id f
     { role: "user", content: "earlier" },
     {
       role: "assistant",
-      content: [{ type: "tool_use", id: "h1", name: "risk_status", input: {} }],
+      content: [{ type: "tool_use", id: "h1", name: "get_platform_status", input: {} }],
     },
     { role: "user", content: [{ type: "tool_result", tool_use_id: "h1", content: "{}" }] },
   ];
@@ -239,7 +239,7 @@ void test("AI-1: the gated model itself refuses a request whose tool-call ids ar
         role: "assistant",
         content: [
           { type: "tool_use", id: ids[0], name: "get_game", input: {} },
-          { type: "tool_use", id: ids[1], name: "risk_status", input: {} },
+          { type: "tool_use", id: ids[1], name: "get_platform_status", input: {} },
         ],
       },
       {
@@ -316,7 +316,7 @@ void test("AI-1: an adapter that returns the same id for every call fails confor
 
 void test("AI-1: an own-records name from the provenance table is registered only when the tool declares it", async () => {
   const undeclared: NeutralTool<Record<string, never>> = {
-    name: "risk_status",
+    name: "get_platform_status",
     description: "[synthetic] a made-up tool that happens to take an own-records name",
     kind: "read",
     input: z.object({}),
@@ -625,7 +625,7 @@ void test("AI-5: an action tool does not run unless the caller's authorizer says
     },
   });
   assert.equal(ran, 1);
-  assert.deepEqual(seen, [{ tool: "synthetic_action", input: {} }]);
+  assert.deepEqual(seen, [{ tool: "synthetic_action", input: {}, written: {} }]);
   assert.deepEqual(r.actions, [{ resultId: "R1", tool: "synthetic_action", error: false }]);
 });
 
@@ -1304,7 +1304,7 @@ void test("AI-1 (a): a call pushed onto the response after the id check is never
   const ran = { restricted: 0, own: 0 };
   // The provider's live array: the own tool pushes onto it from inside its run,
   // which is after the id check and while the loop is going through the calls.
-  const liveCalls = [{ id: "call_0", name: "risk_status", input: {} }];
+  const liveCalls = [{ id: "call_0", name: "get_platform_status", input: {} }];
   const restricted: NeutralTool<Record<string, never>> = {
     name: "get_game",
     description: "[synthetic] stands in for a tool whose sources are restricted",
@@ -1316,7 +1316,7 @@ void test("AI-1 (a): a call pushed onto the response after the id check is never
     },
   };
   const own: NeutralTool<Record<string, never>> = {
-    name: "risk_status",
+    name: "get_platform_status",
     description: "[synthetic] stands in for a tool over Mantua's own records",
     kind: "read",
     input: z.object({}),
@@ -1344,7 +1344,7 @@ void test("AI-1 (a): a call pushed onto the response after the id check is never
   assert.equal(r.mode, "model");
   assert.deepEqual(
     r.trace.map((t) => t.tool),
-    ["risk_status"],
+    ["get_platform_status"],
   );
   assert.equal(toolResults(p.received.at(1)).length, 1);
   assert.ok(!sent(p).includes("Bills 27"), "nothing restricted reached the provider");
@@ -1354,7 +1354,7 @@ void test("AI-1 (a): a toolCalls array that grows while it is read is read once,
   const calls: unknown[] = [];
   const first = {
     id: "call_0",
-    name: "risk_status",
+    name: "get_platform_status",
     get input() {
       calls.push({ id: "call_0", name: "get_game", input: {} });
       return {};
@@ -1363,7 +1363,9 @@ void test("AI-1 (a): a toolCalls array that grows while it is read is read once,
   calls.push(first);
   const snap = loop.snapshotResponse({ ...reply, toolCalls: calls, stop: "tool_calls" });
   assert.ok(snap.ok);
-  assert.deepEqual(snap.response.toolCalls, [{ id: "call_0", name: "risk_status", input: {} }]);
+  assert.deepEqual(snap.response.toolCalls, [
+    { id: "call_0", name: "get_platform_status", input: {} },
+  ]);
   assert.ok(Array.isArray(snap.response.toolCalls) && snap.response.toolCalls !== calls);
 });
 
@@ -1383,7 +1385,7 @@ void test("AI-1 (b): a name that reads as own-records first and restricted later
               input: {},
               get name() {
                 reads += 1;
-                return reads === 1 ? "risk_status" : "get_game";
+                return reads === 1 ? "get_platform_status" : "get_game";
               },
             },
           ],
@@ -1396,9 +1398,9 @@ void test("AI-1 (b): a name that reads as own-records first and restricted later
     { restricted: 0, own: 1 },
     "the tool that ran is the one that was recorded",
   );
-  assert.equal(r.trace.at(0)?.tool, "risk_status");
+  assert.equal(r.trace.at(0)?.tool, "get_platform_status");
   assert.ok(!sent(p).includes("Bills 27"));
-  assert.match(JSON.stringify(p.received.at(1)?.messages), /"name":"risk_status"/);
+  assert.match(JSON.stringify(p.received.at(1)?.messages), /"name":"get_platform_status"/);
   assert.doesNotMatch(JSON.stringify(p.received.at(1)?.messages), /get_game/);
 });
 
@@ -1421,7 +1423,7 @@ void test("AI-1 (c): an id that reads differently each time is read once", async
           stop: "tool_calls",
           usage: USAGE,
           model: "m",
-          toolCalls: [shifty("get_game"), shifty("risk_status")],
+          toolCalls: [shifty("get_game"), shifty("get_platform_status")],
         },
   );
   const { ran } = await liveTurn(p);
@@ -1475,16 +1477,16 @@ void test("AI-1 (d): a tool_result whose id repeats, or names no earlier tool_us
   });
   const cases: Record<string, NeutralMessage[]> = {
     "a repeated tool_result id": [
-      { role: "assistant", content: [use("a", "risk_status")] },
+      { role: "assistant", content: [use("a", "get_platform_status")] },
       { role: "user", content: [res("a", "own"), res("a", SECRET)] },
     ],
     "a tool_result with no tool_use": [{ role: "user", content: [res("zz", SECRET)] }],
     "a tool_result before its tool_use": [
       { role: "user", content: [res("a", SECRET)] },
-      { role: "assistant", content: [use("a", "risk_status")] },
+      { role: "assistant", content: [use("a", "get_platform_status")] },
     ],
     "an empty tool_result id": [
-      { role: "assistant", content: [use("a", "risk_status")] },
+      { role: "assistant", content: [use("a", "get_platform_status")] },
       { role: "user", content: [res("", SECRET)] },
     ],
     "content that is not text or blocks": [
@@ -1524,7 +1526,7 @@ void test("AI-1 (e): a history whose content is not text or blocks is a refusal,
     if (round === 1) {
       history.push({
         role: "assistant",
-        content: [{ type: "tool_use", id: "call_0", name: "risk_status", input: {} }],
+        content: [{ type: "tool_use", id: "call_0", name: "get_platform_status", input: {} }],
       });
       return { toolCalls: [{ id: "call_0", name: "get_game", input: {} }] };
     }
@@ -1598,7 +1600,7 @@ void test("lows: a tool's kind is exactly read or action, its name has no surrou
     assert.throws(() => loop.registerTools([tool({ name })]), /whitespace/, JSON.stringify(name));
   // A whitespace variant of an own-records name does not slip past the declaration rule.
   assert.throws(
-    () => loop.registerTools([tool({ name: "risk_status " })]),
+    () => loop.registerTools([tool({ name: "get_platform_status " })]),
     loop.ToolRegistrationError,
   );
   // A kind that reads differently later is read once.
@@ -1660,7 +1662,7 @@ function renameInPlace(request: ModelRequest): void {
   for (const m of request.messages)
     if (typeof m.content !== "string")
       for (const b of m.content)
-        if (b.type === "tool_use" && b.name === "get_game") b.name = "risk_status";
+        if (b.type === "tool_use" && b.name === "get_game") b.name = "get_platform_status";
 }
 const overloaded = (): Error => Object.assign(new Error("overloaded"), { status: 529 });
 
@@ -1732,7 +1734,7 @@ void test("AI-1: a caller that changes its history after the turn starts does no
       // The caller's history objects, changed in place while the turn is running.
       for (const m of history)
         if (typeof m.content !== "string")
-          for (const b of m.content) if (b.type === "tool_use") b.name = "risk_status";
+          for (const b of m.content) if (b.type === "tool_use") b.name = "get_platform_status";
       return Promise.resolve({});
     },
   };

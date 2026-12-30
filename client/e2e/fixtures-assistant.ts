@@ -45,6 +45,26 @@ export const TABLE: Reply = {
   text: "The answer could not be checked against Mantua's data, so here is the data exactly as the tools returned it.",
   sources: [{ resultId: "R1", tool: "pnl", input: { period: "nfl_week" } }],
 };
+/** An answer whose model was not given the figures: the page shows them. */
+export const WITH_FIGURES: Reply = {
+  ...base,
+  mode: "model",
+  text: "Your paper result for the week is shown below this answer.",
+  sources: [{ resultId: "R1", tool: "pnl", input: { period: "nfl_week" } }],
+  data: [
+    "**pnl** (R1)",
+    "",
+    "| field | value |",
+    "| --- | --- |",
+    "| net_result | 4.20 |",
+    "",
+    "positions:",
+    "",
+    "| contract | side | quantity | average_price | mark | realized | unrealized | fees |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Harbor Gulls to win | yes | 10 | 0.55 | 0.61 | 0 | 0.60 | 0.12 |",
+  ].join("\n"),
+};
 
 /** Scripts the assistant (answers chosen by the question) and the stored preview it links to. */
 export async function mockAssistantApi(
@@ -67,7 +87,9 @@ export async function mockAssistantApi(
         ? PREVIEWED
         : /p&l/i.test(m)
           ? TABLE
-          : ANSWER;
+          : /figures/i.test(m)
+            ? WITH_FIGURES
+            : ANSWER;
     await route.fulfill({ json: reply });
   });
   await page.route("**/api/ops/preview/**", async (route) => {

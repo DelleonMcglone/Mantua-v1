@@ -19,6 +19,12 @@ export interface ToolContext {
   conversationId?: string;
   /** The decision whose step this is, when a step of the decision flow calls the tool. */
   decisionId?: string;
+  /**
+   * Set by the new loop (B4): a result the model may not read goes to the
+   * operator's screen, and the model is given only a view of it. A tool that
+   * asks the rights registry before it reads may then read for the screen.
+   */
+  viewsOnly?: true;
   /** Told each tool call as it starts (the evaluation logs them, so a crash shows the last one). */
   trace?: (line: string) => void;
 }

@@ -17,6 +17,9 @@ const BOX: readonly (readonly [string, string])[] = [
   ["timeOfPossession", "Time of possession"],
 ];
 
+/** The names of the lines the scoreboard draws, for what is shown beside it. */
+export const BOX_KEYS: ReadonlySet<string> = new Set(BOX.map(([key]) => key));
+
 /** The box-score lines both sides carry at least one value for. */
 export function boxOf(totals: Rec | null): BoxLine[] {
   const home = rec(totals?.["home"]);

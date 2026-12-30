@@ -45,7 +45,7 @@ export type Surface = (typeof SURFACES)[number];
 /** The source files whose tools each surface offers (for the completeness test). */
 export const SURFACE_FILES: Readonly<Record<Surface, readonly string[]>> = {
   sports_agent: ["lib/agent-chat.ts"],
-  home_chat: ["lib/research-chat.ts"],
+  home_chat: ["lib/research-chat.ts", "lib/home-chat"],
   // market-intel declares its comparison tool the assistant's way; it is in no allowlist.
   // compare_game uses the same engine.
   assistant: ["lib/assistant", "lib/market-intel"],
@@ -116,37 +116,44 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   get_league_standings: [ESPN],
   get_nfl_schedule: [ESPN, SR],
   get_today_across_leagues: [ESPN],
+  // The team is found in Mantua's own list and the day is the user's: no schedule is read.
+  get_stadium_weather: [NWS],
 
   // ── Analytics assistant (lib/assistant) ───────────────────────────────
-  list_games: VENUE_BOOKS,
-  game_market: VENUE_BOOKS,
+  // Finds the user's game and contract; its view holds stand-ins only (B4).
+  find_contract: [ESPN, NFLVERSE, POLY],
+  list_games: [ESPN, NFLVERSE, POLY],
+  game_market: [ESPN, NFLVERSE, POLY],
   // POLY covers its venue rows too (B1), which check their rights themselves.
-  compare_game: [ESPN, ODDS, POLY],
+  compare_game: [ESPN, SR, NFLVERSE, ODDS, POLY],
   // A reference row can name any registry source; the tool checks each one's rights itself.
   compare_venue_prices: VENUES,
   assess_contract: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  expected_value: [ESPN, ODDS, POLY],
+  expected_value: [ESPN, SR, NFLVERSE, ODDS, POLY],
   slate_opportunities: [ESPN, SR, NFLVERSE, ODDS, POLY],
   costs: VENUE_BOOKS,
-  liquidity: VENUE_BOOKS,
-  size_position: VENUE_BOOKS,
+  liquidity: [ESPN, NFLVERSE, ODDS, POLY],
+  size_position: [ESPN, SR, NFLVERSE, ODDS, POLY],
   scenarios: [ESPN, SR, NFLVERSE, ODDS, POLY],
   thesis: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  research_findings: SPORTS,
-  events: [ESPN, SR, POLY],
+  // Whether the market moved is read from the venue's books, or the line.
+  research_findings: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  events: [ESPN, SR, NFLVERSE, ODDS, POLY],
   portfolio: VENUE_BOOKS,
   pnl: VENUE_BOOKS,
-  exposure: VENUE_BOOKS,
-  attribution: [ESPN, ODDS, POLY],
+  exposure: [ESPN, NFLVERSE, ODDS, POLY],
+  attribution: [ESPN, NFLVERSE, ODDS, POLY],
+  // Its equity, losses and drawdown are marked from the venue's books, like pnl and exposure.
+  risk_status: [ESPN, NFLVERSE, ODDS, POLY],
   paper_orders: VENUE_BOOKS,
-  create_preview: VENUE_BOOKS,
-  start_paper_order: VENUE_BOOKS,
+  create_preview: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  // Only the preview's own id, its link and a fixed sentence: no figure of the preview.
+  start_paper_order: OWN,
   // A step returns another tool's result (findings, comparison, call, …), and the
   // timeline the other two read back holds its summary, the consensus included.
   decisions: [ESPN, SR, NFLVERSE, ODDS, POLY],
   decision_step: [ESPN, SR, NFLVERSE, ODDS, POLY],
   open_decision: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  risk_status: OWN,
   // Plan B2: the schedule, the market consensus and the venue's books behind the paper holdings.
   portfolio_change: PORTFOLIO_RISK,
   portfolio_joint_risk: PORTFOLIO_RISK,

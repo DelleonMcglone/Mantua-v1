@@ -16,7 +16,16 @@ export type AgentChatEvent =
   | { type: "session"; sessionId: string }
   | { type: "text"; delta: string }
   | { type: "tool_start"; id: string; tool: string; args: Record<string, unknown> }
-  | { type: "tool_result"; id: string; tool: string; ok: boolean; data?: unknown; error?: string }
+  | {
+      type: "tool_result";
+      id: string;
+      tool: string;
+      ok: boolean;
+      data?: unknown;
+      error?: string;
+      /** The home chat only: the model did not read this result, so the page shows it in full. */
+      display?: "card";
+    }
   /** The home chat only: how many questions a signed-out visitor has left. */
   | { type: "guest_allowance"; remaining: number }
   | { type: "done" }

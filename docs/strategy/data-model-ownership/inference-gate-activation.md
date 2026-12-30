@@ -39,6 +39,13 @@ continue, knowingly, as an interim state; this is not an authorization of
 any source, and the registry is unchanged. The research agents stay
 suspended. This answers open question 2.
 
+**Since D-203 (2026-12-29):** with `AGENT_INFRA_CHAT=1` and
+`AGENT_INFRA=operator` the home chat and the operator assistant run on the
+shared loop, where the gate always enforces and withheld results are shown
+by the page instead. The rows of section 2 on those two surfaces describe
+`INFERENCE_GATE=enforce` on the earlier loops. The Sports Agent is unchanged.
+The assistant eval uses made-up data only and may be dispatched.
+
 ## 2. What enforce mode does to each surface
 
 With today's registry no third-party source is authorized, so in
@@ -48,7 +55,7 @@ With today's registry no third-party source is authorized, so in
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sports Agent        | Every sports, market-analysis and venue-price tool result is withheld. The agent can still read the user's wallet, policy, positions and jobs, and can still place a trade the user asks for by name. It cannot describe a game, a line, an injury or a forecast. Most of its answers become "that information is unavailable right now". |
 | Home chat           | Every tool is withheld. It can only talk in general terms. Effectively off.                                                                                                                                                                                                                                                               |
-| Analytics assistant | All but `risk_status` withheld. Its faithfulness check will reject most answers. Effectively off.                                                                                                                                                                                                                                         |
+| Analytics assistant | Every tool withheld (`risk_status` too, since 2026-12-29). Its faithfulness check will reject most answers. Effectively off.                                                                                                                                                                                                              |
 | Research agents     | Every source record withheld. Produces no findings. Leave `RESEARCH_AGENTS` at 0.                                                                                                                                                                                                                                                         |
 | Support             | Unchanged.                                                                                                                                                                                                                                                                                                                                |
 

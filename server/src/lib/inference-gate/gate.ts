@@ -22,6 +22,10 @@
  *    A result that is already a withheld notice counts too: the request
  *    cannot show whether the model that wrote what follows read the data
  *    or the notice.
+ *  - A restricted result the caller replaced with its view (model-view.ts:
+ *    a fixed notice and Mantua's own fields) passes, and marks nothing after
+ *    it: the content itself shows the model was not given the data. The gate
+ *    checks the content, not the caller's claim.
  *  - A destination the rights registry does not list is sent nothing.
  *  - A caller that puts source content straight into the system or user
  *    text declares it as `inputSources`.
@@ -36,6 +40,7 @@
  */
 import { logger } from "../logger.ts";
 import { INFERENCE_DESTINATIONS, isAuthorized } from "../data-sources/rights-registry.ts";
+import { isModelView } from "./model-view.ts";
 import { sourcesOfTool, SURFACES, type Surface, TOOL_SOURCES } from "./provenance.ts";
 
 export type GateMode = "off" | "audit" | "enforce";
@@ -285,6 +290,8 @@ export function screenRequest<R extends OutboundRequest>(
         if (tool !== null && opts.ownRefusal?.(b.content, tool) === true) return [b];
         const denied = tool === null ? ["unclassified"] : deniedSources(tool, opts.destination);
         const derived = call !== undefined && derivedCalls.has(call.at);
+        // Only a view of this very tool, and not one behind a withheld input.
+        if (tool !== null && !derived && isModelView(b.content, tool)) return [b];
         const withheld = isWithheldNotice(b.content);
         if (denied.length === 0 && !derived && !withheld) return [b];
         tainted = true;

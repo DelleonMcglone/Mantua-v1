@@ -18,7 +18,12 @@ import { logger } from "./logger.ts";
 export type Activity = Omit<OperatorAlert, "priority"> & {
   key: string;
   /** Never the bare page: the monitor reads that link as its own "detection is behind" alert. */
-  about: "portfolio-change" | "simulated-routing" | "venue-comparison";
+  about:
+    | "portfolio-change"
+    | "simulated-routing"
+    | "venue-comparison"
+    | "assistant-turn"
+    | "chat-withholding";
 };
 
 /**

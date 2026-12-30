@@ -52,7 +52,13 @@ export interface ChatResult extends Answer {
 export type ChatLoop = (turn: {
   message: string;
   /** Every earlier turn of the conversation, oldest first. */
-  turns: readonly { message: string; answer: string; sources: unknown }[];
+  turns: readonly {
+    message: string;
+    answer: string;
+    sources: unknown;
+    mode: string;
+    checks: unknown;
+  }[];
   /** How many of the latest turns the model is told. */
   historyTurns: number;
   focus: Focus;

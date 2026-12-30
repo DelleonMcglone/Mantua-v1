@@ -18,8 +18,7 @@ process.env["PRIVY_APP_SECRET"] ??= "test-stub";
 
 const { conformanceChecks } = await import("../agent-infra/conformance.ts");
 const { memoryRecorder } = await import("../agent-infra/usage-fake.ts");
-const { deniedSources, WITHHELD_RECEIPT, WITHHELD_RESULT, WITHHELD_TEXT } =
-  await import("../inference-gate/gate.ts");
+const { deniedSources, WITHHELD_TEXT } = await import("../inference-gate/gate.ts");
 const { diagnosticOf } = await import("../agent-infra/provider.ts");
 const { ACTION_TIMED_OUT, MODEL_GRACE_MS, runTurn } = await import("../agent-infra/tool-loop.ts");
 const { logger } = await import("../logger.ts");
@@ -32,8 +31,10 @@ const { assistantModel, converseOnNewLoop, operatorApprovals, toldOf, TURN_TIMEO
   await import("./new-loop.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
 const { ASSISTANT_MODEL } = await import("./prompt.ts");
+const { limitsAt } = await import("../risk/policy.ts");
 const { env } = await import("../../env.ts");
-const { ACTION_TOOL_NAMES, TOOLS } = await import("./tools.ts");
+const { ACTION_TOOL_NAMES, offeredTools, TOOLS } = await import("./tools.ts");
+const { sourcesOfTool } = await import("../inference-gate/provenance.ts");
 type AssistantTool = import("./registry.ts").AssistantTool;
 type Focus = import("./runtime.ts").Focus;
 type UsageRow = import("../agent-infra/usage-record.ts").UsageRow;
@@ -49,6 +50,15 @@ const ctx = { db: null as never, now: Date.parse("2026-11-29T15:00:00Z"), accoun
 const say = (t: string) => msg([text(t)], "end_turn");
 const fakes = (run: AssistantTool["run"] = () => Promise.resolve(RESULT)): AssistantTool[] =>
   TOOLS.map((t) => ({ ...t, run }));
+/** Mantua's own records: none of the assistant's tools holds only those, so one is made up from another surface's name. */
+const ownTool = (input: AssistantTool["input"] = z.object({}).strict()): AssistantTool => ({
+  name: "get_platform_status",
+  description: "[synthetic]",
+  kind: "read",
+  external: false,
+  input,
+  run: () => Promise.resolve(RESULT),
+});
 /** The counts a real reply carries. */
 const USAGE = {
   input_tokens: 1_000,
@@ -92,12 +102,49 @@ const ask = (
   return { c, usage, answer };
 };
 
+/** The view the model was given as the first result of a request. */
+const viewIn = (c: ReturnType<typeof ask>["c"], n: number) => {
+  const [block] = c.calls[n]?.messages.at(-1)?.content as { content: string }[];
+  assert.ok(block);
+  return JSON.parse(block.content) as {
+    status: string;
+    data?: Record<string, never> & { policy: { maxPctPerPosition: number } };
+  };
+};
+
 void describe("behind the rights gate", () => {
-  void it("today every tool but risk_status is withheld from the model", () => {
+  void it("one tool's result may go to the model whole, the link to a paper order's own page", () => {
+    const all = offeredTools({ PORTFOLIO_INTEL: "operator", EXEC_SIM_ROUTING: "operator" });
+    assert.ok(all.length > TOOLS.length);
     assert.deepEqual(
-      TOOLS.filter((t) => deniedSources(t.name, "anthropic").length === 0).map((t) => t.name),
-      ["risk_status"],
+      all.filter((t) => deniedSources(t.name, "anthropic").length === 0).map((t) => t.name),
+      ["start_paper_order"],
     );
+  });
+
+  void it("the risk status is marked from the venue's books: the model reads the written policy, no figure", async () => {
+    assert.deepEqual(sourcesOfTool("risk_status"), sourcesOfTool("exposure"));
+    for (const s of sourcesOfTool("pnl") ?? ["pnl is not classified"])
+      assert.ok(sourcesOfTool("risk_status")?.includes(s), s);
+    const { c, answer } = ask([
+      msg([toolUse("risk_status", {}, "a")], "tool_use"),
+      say("The paper risk status is not available right now."),
+    ]);
+    const a = await answer;
+    assert.ok(!JSON.stringify(c.calls).includes(SECRET));
+    const seen = viewIn(c, 1);
+    assert.equal(seen.status, "shown");
+    assert.equal(seen.data?.policy.maxPctPerPosition, limitsAt(ctx.now).maxPctPerPosition);
+    assert.ok(JSON.stringify(a.sources).includes(SECRET), "the operator keeps the source");
+    assert.deepEqual(a.unread, ["R1"]);
+    assert.deepEqual(a.checks.withheld, [
+      {
+        tool: "risk_status",
+        sources: [...(sourcesOfTool("risk_status") ?? [])].sort(),
+        results: 1,
+        chars: JSON.stringify({ ...RESULT, input: {} }).length,
+      },
+    ]);
   });
 
   void it("a withheld result: the model reads the notice, the operator keeps the source", async () => {
@@ -108,7 +155,7 @@ void describe("behind the rights gate", () => {
     const a = await answer;
     assert.equal(a.mode, "model", "an answer that says so asks for no call and no uncertainty");
     assert.ok(!JSON.stringify(c.calls).includes(SECRET));
-    assert.ok(JSON.stringify(c.calls[1]?.messages).includes(JSON.stringify(WITHHELD_RESULT)));
+    assert.deepEqual(viewIn(c, 1).data, { approvedModelSignals: 0 });
     assert.ok(JSON.stringify(a.sources).includes(SECRET));
   });
 
@@ -122,14 +169,15 @@ void describe("behind the rights gate", () => {
     const a = await answer;
     assert.equal(a.mode, "table");
     assert.ok(a.text.includes(SECRET), "the operator sees the data itself, as today");
-    const rewrite = JSON.stringify(c.calls[2]?.messages.at(-1)?.content);
-    assert.match(rewrite, /thing\(s\) in it could not be checked/);
-    assert.doesNotMatch(rewrite, /0\.42|Wait/);
+    // The figures are the model's own guess: quoting them tells it nothing it did not write.
+    assert.ok(!JSON.stringify(c.calls).includes(SECRET));
   });
 
   void it("Mantua's own records pass, until a restricted result comes before them", async () => {
-    const own = msg([toolUse("risk_status", {}, "a")], "tool_use");
-    const first = ask([own, say("Your paper risk status holds a call of Wait.")]);
+    const own = msg([toolUse("get_platform_status", {}, "a")], "tool_use");
+    const first = ask([own, say("The platform status holds a call of Wait.")], {
+      tools: [...fakes(), ownTool()],
+    });
     assert.equal((await first.answer).mode, "model");
     assert.ok(JSON.stringify(first.c.calls[1]).includes(SECRET));
   });
@@ -163,7 +211,7 @@ void describe("what the model is told of the conversation", () => {
     const told = toldOf(
       [
         turn("hello", "Hi.", []),
-        turn("risk?", "Paper risk is fine.", ["risk_status"]),
+        turn("status?", "All is well.", ["get_platform_status"]),
         turn("score?", SECRET, ["compare_game"]),
         turn("again?", `As I said, ${SECRET}`, []),
       ],
@@ -173,7 +221,7 @@ void describe("what the model is told of the conversation", () => {
     );
     assert.deepEqual(
       told.history.filter((h) => h.role === "assistant").map((h) => h.text),
-      ["Hi.", "Paper risk is fine.", WITHHELD_TEXT, WITHHELD_TEXT],
+      ["Hi.", "All is well.", WITHHELD_TEXT, WITHHELD_TEXT],
     );
     assert.deepEqual(told.focus, NONE);
   });
@@ -233,11 +281,17 @@ void describe("actions", () => {
     assert.equal(ran, 0);
     assert.deepEqual(a.sources, []);
     const approve = operatorApprovals();
-    assert.equal(approve({ tool: "place_live", input: {} }), false);
+    assert.equal(approve({ tool: "place_live", input: {}, written: {} }), false);
     for (const tool of ACTION_TOOL_NAMES) {
-      assert.equal(approve({ tool, input: { a: 1 } }), true);
-      assert.equal(approve({ tool, input: { a: 1 } }), false, `${tool}: spent`);
-      assert.equal(approve({ tool, input: { a: 2 } }), true);
+      assert.equal(approve({ tool, input: { a: 1 }, written: { a: 1 } }), true);
+      assert.equal(approve({ tool, input: { a: 1 }, written: { a: 1 } }), false, `${tool}: spent`);
+      assert.equal(approve({ tool, input: { a: 2 }, written: { a: 2 } }), true);
+      // Two stand-ins of one game: a refusal would say that they are one.
+      const game = { gameId: "2026_17_DET_CHI" };
+      for (const gameId of ["game-1", "game-2"]) {
+        assert.equal(approve({ tool, input: game, written: { gameId } }), true);
+        assert.equal(approve({ tool, input: game, written: { gameId } }), false);
+      }
     }
   });
 
@@ -267,14 +321,14 @@ void describe("what the model and the operator are told of an action", () => {
   const results = (c: ReturnType<typeof ask>["c"], n: number) =>
     (c.calls[n]?.messages.at(-1)?.content as { content: string }[]).map((b) => b.content);
 
-  void it("the model reads a receipt, never that the action is not available", async () => {
+  void it("the model reads that it was done and not to repeat it, and nothing of the result", async () => {
     const { c, answer } = ask([preview(), say("That is not available right now.")], {
       tools: made,
     });
     const a = await answer;
-    assert.deepEqual(results(c, 1), [WITHHELD_RECEIPT]);
+    assert.match(results(c, 1)[0] ?? "", /"asked".*Do not make the call again/);
     assert.ok(!JSON.stringify(c.calls).includes(SECRET));
-    assert.ok(!JSON.stringify(c.calls).includes(LINK));
+    assert.ok(!JSON.stringify(c.calls).includes(LINK), "an id that is not one of ours is left out");
     assert.equal(a.mode, "model");
     assert.ok(a.text.includes(LINE), a.text);
   });
@@ -284,7 +338,23 @@ void describe("what the model and the operator are told of an action", () => {
     const tools = fakes(() => Promise.resolve({ ...RESULT, confirmIn: LINK }));
     const { c, answer } = ask([preview(), guess, guess], { tools });
     assert.equal((await answer).mode, "table");
-    assert.doesNotMatch(JSON.stringify(c.calls[2]?.messages.at(-1)), /0\.42/);
+    assert.doesNotMatch(results(c, 1).join(), /0\.42/);
+  });
+
+  void it("a decision step is told as asked for, however it ended and whatever it names", async () => {
+    const told = [];
+    for (const result of [{ id: 1 }, { error: "Mantua has no data for contract x" }]) {
+      const step = { decisionId: "D-00000000-0000-4000-8000-000000000000", kind: "call" };
+      const tools = fakes(() => Promise.resolve({ ...step, result, openIn: "/ops/flow?d=D-1" }));
+      const { c, answer } = ask(
+        [msg([toolUse("decision_step", step, "a")], "tool_use"), say("It was asked for.")],
+        { tools },
+      );
+      await answer;
+      told.push(results(c, 1)[0]);
+    }
+    assert.match(told[0] ?? "", /"status":"asked"/);
+    assert.equal(told[0], told[1]);
   });
 
   void it("the operator reads Mantua's line in every ending", async () => {
@@ -312,7 +382,7 @@ void describe("what the model and the operator are told of an action", () => {
     );
   });
 
-  void it("an action that failed, was refused or ran out of time says so, and the model gets a receipt", async () => {
+  void it("an action that failed, was refused or ran out of time says so, and the model is told not to repeat it", async () => {
     const cases: [AssistantTool["run"], RegExp][] = [
       [() => Promise.reject(new Error(SECRET)), /\(R1\): reported an error and may be partly done/],
       [() => Promise.resolve({ refused: "no" }), /\(R1\): was not done, its own checks refused it/],
@@ -324,7 +394,8 @@ void describe("what the model and the operator are told of an action", () => {
     for (const [run, line] of cases) {
       const { c, answer } = ask([preview(), say("Not available.")], { tools: fakes(run), ms: 20 });
       assert.match((await answer).text, line);
-      assert.deepEqual(results(c, 1), [WITHHELD_RECEIPT]);
+      assert.match(results(c, 1)[0] ?? "", /"asked".*Do not make the call again/);
+      assert.ok(!JSON.stringify(c.calls).includes(SECRET));
     }
     await new Promise((r) => setTimeout(r, 40));
   });
@@ -421,15 +492,16 @@ void describe("what the model and the operator are told of an action", () => {
       '{"error":"action not authorized"}',
     ]);
     assert.match(JSON.stringify(c.calls[2]?.messages), /One more\./);
-    assert.deepEqual(results(c, 2), [WITHHELD_RESULT], "a tool that ran is withheld");
+    assert.match(results(c, 2)[0] ?? "", /"own_fields_only","status":"shown"/, "a tool that ran");
   });
 
-  void it("a tool cannot pass its own words off as such a refusal", async () => {
-    for (const run of [
-      () => Promise.reject(new Error("invalid input")),
-      () => Promise.resolve({ error: "invalid input" }),
-      () => Promise.resolve({ error: "no tool costs" }),
-    ] as AssistantTool["run"][]) {
+  void it("a tool's own words are never told: a break is a failure, nothing found reads as any result", async () => {
+    for (const [run, status] of [
+      [() => Promise.reject(new Error("invalid input")), "failed"],
+      [() => Promise.resolve({ error: "invalid input" }), "shown"],
+      [() => Promise.resolve({ error: "Mantua has no data for contract c-1" }), "shown"],
+      [() => Promise.resolve({ price: 0.6 }), "shown"],
+    ] as [AssistantTool["run"], string][]) {
       const { c, answer } = ask(
         [
           msg([toolUse("costs", { contractId: "c-1", size: 1 })], "tool_use"),
@@ -438,29 +510,23 @@ void describe("what the model and the operator are told of an action", () => {
         { tools: fakes(run) },
       );
       await answer;
-      assert.deepEqual(results(c, 1), [WITHHELD_RESULT]);
+      assert.match(results(c, 1)[0] ?? "", new RegExp(`"own_fields_only","status":"${status}"`));
     }
   });
 
-  void it("an own record read with a withheld input supports nothing either", async () => {
-    const tools = fakes().map((t) =>
-      t.name === "risk_status" ? { ...t, input: z.object({ note: z.string() }) } : t,
-    );
-    const guess = say("The paper risk is 0.42.");
+  void it("an own record is given whole after a view, which withheld nothing the model wrote", async () => {
+    const tools = [...fakes(), ownTool(z.object({ note: z.string() }))];
+    const guess = say("The platform status is 0.42.");
     const { c, answer } = ask(
       [
         msg([toolUse("costs", { contractId: "c-1", size: 1 }, "a")], "tool_use"),
-        msg([toolUse("risk_status", { note: SECRET }, "b")], "tool_use"),
-        guess,
+        msg([toolUse("get_platform_status", { note: "x" }, "b")], "tool_use"),
         guess,
       ],
       { tools },
     );
-    // Only the own record, had it been read, would hold the figure.
-    const a = await answer;
-    assert.deepEqual(results(c, 2), [WITHHELD_RECEIPT]);
-    assert.equal(a.mode, "table");
-    assert.ok(!JSON.stringify(c.calls).includes(SECRET));
+    assert.equal((await answer).mode, "model");
+    assert.match(results(c, 2)[0] ?? "", /0\.42/);
   });
 
   void it("approval that does not come in time is none: the action does not run", async () => {
@@ -479,7 +545,7 @@ void describe("what the model and the operator are told of an action", () => {
     assert.equal(a.text, "Not done.");
   });
 
-  void it("a reply's own fields go back whole, and go with the content when it is withheld", async () => {
+  void it("a reply's own fields go back whole, after a view as well", async () => {
     const reply = (id: string) =>
       ({
         ...msg(
@@ -494,10 +560,7 @@ void describe("what the model and the operator are told of an action", () => {
     await answer;
     const turns = (c.calls[2]?.messages ?? []).filter((m) => m.role === "assistant");
     assert.deepEqual(turns[0]?.content, reply("a").content);
-    assert.deepEqual(turns[1]?.content, [
-      { type: "text", text: WITHHELD_TEXT },
-      { type: "tool_use", id: "b", name: "costs", input: { withheld: true } },
-    ]);
+    assert.deepEqual(turns[1]?.content, reply("b").content);
   });
 });
 
@@ -532,7 +595,7 @@ void describe("one operator request", () => {
     }
   });
 
-  void it("offers the portfolio tools only while their own switch is on, and they read nothing uncleared (plan B2)", async () => {
+  void it("offers the portfolio tools only while their own switch is on, and what they read is shown, not sent (plan B2)", async () => {
     const cfg = env as { PORTFOLIO_INTEL?: string | undefined };
     const was = cfg.PORTFOLIO_INTEL;
     const run = async (setting: string | undefined) => {
@@ -556,7 +619,7 @@ void describe("one operator request", () => {
       ) as never;
       const steps = [
         msg([toolUse("portfolio_joint_risk", {}, "a")], "tool_use"),
-        say("Not available."),
+        say("The paper figures are on your screen."),
       ];
       const turn = operatorTurn(down, {
         create: (p) => {
@@ -564,7 +627,7 @@ void describe("one operator request", () => {
             tools: (p.tools ?? []).map((t) => ("name" in t ? t.name : "")),
             body: JSON.stringify(p.messages),
           });
-          return Promise.resolve(steps.shift() ?? say("Not available."));
+          return Promise.resolve(steps.shift() ?? say("The paper figures are on your screen."));
         },
       });
       const answer = await turn.loop({
@@ -574,27 +637,26 @@ void describe("one operator request", () => {
         focus: NONE,
         ctx: { ...ctx, db: counted },
       });
-      return { seen, reads, sources: answer.sources };
+      return { seen, reads, sources: answer.sources, withheld: answer.checks.withheld };
     };
     try {
       const off = await run(undefined);
-      assert.deepEqual(
-        off.seen[0]?.tools,
-        TOOLS.map((t) => t.name),
-      );
+      assert.deepEqual(off.seen[0]?.tools, ["find_contract", ...TOOLS.map((t) => t.name)]);
       const on = await run("operator");
       assert.deepEqual(on.seen[0]?.tools, [
+        "find_contract",
         ...TOOLS.map((t) => t.name),
         "portfolio_change",
         "portfolio_joint_risk",
       ]);
       assert.equal(on.seen.length, 2);
-      assert.equal(on.reads, 0, "no portfolio data is read for a model it may not go to");
-      // neither the model nor its answer check, which works from the sources, has a figure
+      assert.ok(on.reads > 0, "it is read for the operator's screen");
       assert.equal(on.sources[0]?.tool, "portfolio_joint_risk");
-      assert.match(JSON.stringify(on.sources), /not cleared for use by an AI model/);
-      for (const x of [on.seen[1]?.body ?? "", JSON.stringify(on.sources)])
-        assert.doesNotMatch(x, /\$\s?\d|Usd"/);
+      assert.equal(on.withheld?.[0]?.tool, "portfolio_joint_risk");
+      const body = on.seen[1]?.body ?? "";
+      assert.match(body, /own_fields_only/);
+      // the reason of the failure is the operator's; the model learns that it failed
+      assert.doesNotMatch(body, /\$\s?\d|Usd\\?"|no database here/);
     } finally {
       cfg.PORTFOLIO_INTEL = was;
     }
@@ -831,12 +893,12 @@ void describe("a provider failure, from the real client", () => {
       const line = warn.mock.calls.at(-1)?.arguments[0] as {
         attempts: { outcome: string; withheld: number; diagnostic?: { status: number } }[];
       };
-      // The receipt is a withheld result, though the gate never saw the result.
+      // The model was given a view, which the gate passes; what it held back is the turn's own evidence.
       assert.deepEqual(
         line.attempts.map((a) => [a.outcome, a.withheld, a.diagnostic?.status]),
         [
           ["sent", 0, undefined],
-          ["failed", 1, 529],
+          ["failed", 0, 529],
         ],
       );
       assert.ok(!JSON.stringify(line).includes(SECRET));

@@ -13,12 +13,8 @@ import { latestThesis } from "../thesis/record.ts";
 import type { AssistantTool } from "./registry.ts";
 import { contractInput, pick, pickList, unknownContract } from "./tools-util.ts";
 
-const paperState = async (db: DB, now: number) => {
-  const s = await portfolioStateAt(db, "paper", now);
-  // an error result, not a size against an empty portfolio
-  if (!s.ok) throw new Error(s.reason);
-  return s.state;
-};
+/** Without a state the tool returns its reason: an error result, not a size against an empty portfolio. */
+const paperState = (db: DB, now: number) => portfolioStateAt(db, "paper", now);
 
 export const sizeTool: AssistantTool<{ contractId: string; side: "yes" | "no" }> = {
   name: "size_position",
@@ -28,7 +24,9 @@ export const sizeTool: AssistantTool<{ contractId: string; side: "yes" | "no" }>
   external: false,
   input: z.object(contractInput).strict(),
   run: async ({ contractId, side }, { db, now }) => {
-    const s = await sizePosition(db, contractId, side, now, await paperState(db, now));
+    const p = await paperState(db, now);
+    if (!p.ok) return { error: p.reason };
+    const s = await sizePosition(db, contractId, side, now, p.state);
     return s
       ? {
           account: "paper",
@@ -46,7 +44,9 @@ export const scenariosTool: AssistantTool<{ contractId: string }> = {
   external: false,
   input: z.object({ contractId: contractInput.contractId }).strict(),
   run: async ({ contractId }, { db, now }) => {
-    const t = await scenarioTableAt(db, contractId, now, await paperState(db, now));
+    const p = await paperState(db, now);
+    if (!p.ok) return { error: p.reason };
+    const t = await scenarioTableAt(db, contractId, now, p.state);
     return t
       ? {
           base: pick(t.base, [

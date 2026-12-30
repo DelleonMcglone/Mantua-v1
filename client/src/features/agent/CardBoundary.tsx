@@ -20,7 +20,8 @@ export function UnreadableResult() {
  * the rest of the reply, and the panel, keep working.
  */
 export class CardBoundary extends Component<
-  { tool: string; children: ReactNode },
+  /** `fallback` replaces the line shown after a crash. */
+  { tool: string; children: ReactNode; fallback?: ReactNode },
   { failed: boolean }
 > {
   override state = { failed: false };
@@ -34,6 +35,6 @@ export class CardBoundary extends Component<
   }
 
   override render() {
-    return this.state.failed ? <UnreadableResult /> : this.props.children;
+    return this.state.failed ? (this.props.fallback ?? <UnreadableResult />) : this.props.children;
   }
 }

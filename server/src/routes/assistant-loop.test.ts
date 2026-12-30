@@ -52,6 +52,7 @@ const { assistantRouter } = await import("./assistant.ts");
 const { env } = await import("../env.ts");
 const { db } = await import("../db/client.ts");
 const schema = await import("../db/schema/index.ts");
+const { operatorView } = await import("../lib/events/view-read.ts");
 
 const set = (value: "operator" | undefined) => {
   (env as { AGENT_INFRA?: string | undefined }).AGENT_INFRA = value;
@@ -170,8 +171,9 @@ void describe(
         .from(schema.assistantTurns)
         .where(eq(schema.assistantTurns.conversationId, String(id)));
       return {
+        id,
         modes,
-        replies: replies.map((r) => ({ ...r, conversationId: "" })),
+        replies: replies.map((r): Record<string, unknown> => ({ ...r, conversationId: "" })),
         rows: rows.map((r) => ({ ...r, id: 0, at: 0, recordedAt: 0, conversationId: "" })),
       };
     };
@@ -192,11 +194,50 @@ void describe(
       assert.ok(mine.every((r) => r.costUsd !== null));
       assert.deepEqual(old.modes, ["model", "table"]);
       assert.equal(sent.length, 3, "the last question took three calls, all to the stub");
-      assert.deepEqual(now.replies, old.replies);
-      assert.deepEqual(now.rows, old.rows);
+      // The new loop's own: its prompt, what the model was not given, and those results shown.
+      const reply = (r: Record<string, unknown>) => {
+        const { withheld: _w, ...checks } = r["checks"] as Record<string, unknown>;
+        return { ...r, data: undefined, promptVersion: "", checks };
+      };
+      assert.deepEqual(now.replies.map(reply), old.replies.map(reply));
+      assert.match(String(now.replies[0]?.["data"]), /\*\*risk_status\*\* \(R1\)/);
+      assert.equal(now.replies[1]?.["data"], undefined, "a table answer holds them already");
+      assert.ok(old.replies.every((r) => r["data"] === undefined));
+      const plain = (rows: typeof now.rows) =>
+        rows.map(({ promptVersion, checks, ...r }) => {
+          const { withheld, ...c } = checks as Record<string, unknown>;
+          return { version: promptVersion, withheld, rest: { ...r, checks: c } };
+        });
+      const [nowRows, oldRows] = [plain(now.rows), plain(old.rows)];
+      assert.deepEqual(
+        nowRows.map((r) => r.rest),
+        oldRows.map((r) => r.rest),
+      );
+      assert.ok(nowRows.every((r) => r.version === "assistant/4" && Array.isArray(r.withheld)));
+      assert.ok(oldRows.every((r) => r.version === "assistant/3" && r.withheld === undefined));
+      const id = String(now.id);
+      const page = (await (
+        await fetch(`${base}/api/ops/assistant/${id}`, {
+          headers: { authorization: `Bearer ${KEY}` },
+        })
+      ).json()) as { turns: { data?: string }[] };
+      // The database keeps an object's fields in its own order.
+      const lines = (t: unknown) =>
+        String(t)
+          .split(/[|\n]/)
+          .map((x) => x.trim())
+          .sort();
+      assert.deepEqual(
+        lines(page.turns[0]?.data),
+        lines(now.replies[0]?.["data"]),
+        "shown again when it is reopened",
+      );
+      const { alerts } = await operatorView(db, Date.now() - 60_000);
+      const told = alerts.filter((x) => x.link === "/ops/events?about=assistant-turn");
+      assert.ok(told.filter((x) => x.happened[0]?.includes(id)).length === 2, "a line a turn");
       set(undefined);
       const again = await converse();
-      assert.deepEqual(again, old);
+      assert.deepEqual({ ...again, id: "" }, { ...old, id: "" });
       assert.equal(await records(), start + 5);
     });
 

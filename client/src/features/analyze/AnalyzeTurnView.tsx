@@ -13,6 +13,7 @@ import { ChartFollowUps } from "@/features/visualizations/ChartFollowUps.tsx";
 import { turnFollowUps } from "@/features/visualizations/follow-ups.ts";
 import { StepVisualizations } from "@/features/visualizations/VisualizationRenderer.tsx";
 import { visualizationsForSteps } from "@/features/visualizations/visualization-registry.ts";
+import { StepResultCard } from "./facts/StepResultCard.tsx";
 import { offersPrompts, type ChatTurn, type Turn } from "./analyze-turns.ts";
 
 interface TurnProps {
@@ -55,6 +56,12 @@ function ChatTurnView({ turn, asked, onAsk, noticed }: TurnProps & { turn: ChatT
             <div key={part.id} className="flex min-w-0 flex-col gap-2.5">
               <SourcePill tool={step.tool} status={step.status} />
               <StepVisualizations items={visuals.get(step.id)} />
+              <StepResultCard
+                step={step}
+                charted={visuals.has(step.id)}
+                asked={asked}
+                onAsk={offer}
+              />
             </div>
           ) : null;
         }

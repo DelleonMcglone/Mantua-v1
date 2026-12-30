@@ -20,18 +20,29 @@ const byKind = (kind: Visualization["kind"]): Visualization => {
   assert.ok(v, kind);
   return v;
 };
-const texts = (v: Visualization) => followUpsFor(v).map((f) => f.text);
+/** The reader named both teams. */
+const BOTH = ["analyze the Eagles and Cowboys"];
+const texts = (v: Visualization, asked = BOTH) => followUpsFor(v, asked).map((f) => f.text);
 
 void describe("followUpsFor", () => {
-  void it("asks about the game the chart is of, by the names it shows", () => {
+  void it("asks about the game the chart is of, by a team the reader named", () => {
     assert.deepEqual(texts(byKind("matchup_probability")), [
-      "How has the line moved for Dallas Cowboys at Philadelphia Eagles?",
-      "Compare Dallas Cowboys at Philadelphia Eagles on Polymarket and Kalshi",
+      "How has the line moved for the Dallas Cowboys game?",
+      "Compare the Dallas Cowboys game on Polymarket and Kalshi",
     ]);
     assert.deepEqual(texts(byKind("team_comparison")), [
       "How have Dallas Cowboys and Philadelphia Eagles done against the market this season?",
     ]);
     assert.deepEqual(texts(byKind("ev_simulator")), ["How accurate have Mantua's forecasts been?"]);
+  });
+
+  void it("names no team the reader did not, and never who it plays", () => {
+    const eagles = texts(byKind("matchup_probability"), ["How do the eagles look?"]);
+    assert.equal(eagles[0], "How has the line moved for the Philadelphia Eagles game?");
+    assert.doesNotMatch(eagles.join(), /Cowboys/);
+    for (const v of [...charts().values()].flat())
+      assert.doesNotMatch(texts(v, ["What should I watch today?"]).join(), /Cowboys|Eagles/);
+    assert.deepEqual(texts(byKind("team_comparison"), ["Eagles?"]), []);
   });
 
   void it("gives every prompt a short label and at most two per chart, for the longest names", () => {
@@ -43,7 +54,7 @@ void describe("followUpsFor", () => {
       byKind("ev_simulator"),
     ] as Visualization[];
     for (const v of named) {
-      const ups = followUpsFor(v);
+      const ups = followUpsFor(v, [long]);
       assert.ok(ups.length >= 1 && ups.length <= 2, v.kind);
       for (const f of ups) {
         assert.ok(f.label.length > 0 && f.label.length <= 40, f.label);
@@ -62,7 +73,7 @@ void describe("followUpsFor", () => {
       "Eagles ",
       "eagles",
     ]) {
-      assert.deepEqual(followUpsFor({ ...v, home } as Visualization), [], home);
+      assert.deepEqual(followUpsFor({ ...v, home } as Visualization, [home, ...BOTH]), [], home);
     }
     assert.equal(safeName("Philadelphia Eagles"), "Philadelphia Eagles");
     assert.equal(safeName("49ers"), "49ers");
@@ -77,15 +88,15 @@ void describe("followUpsFor", () => {
 
 void describe("turnFollowUps", () => {
   void it("caps a turn, repeats no prompt and keeps arrival order", () => {
-    const all = turnFollowUps(charts(), ["analyze the Eagles and Cowboys"]);
+    const all = turnFollowUps(charts(), BOTH);
     assert.equal(all.length, MAX_FOLLOW_UPS_PER_TURN);
     assert.equal(new Set(all.map((f) => f.text)).size, all.length);
-    assert.equal(all[0]?.text, "How has the line moved for Dallas Cowboys at Philadelphia Eagles?");
+    assert.equal(all[0]?.text, "How has the line moved for the Dallas Cowboys game?");
   });
 
   void it("does not offer a question already asked in the thread, however it was typed", () => {
-    const line = "how has the line moved for dallas cowboys at philadelphia eagles";
-    const compare = "Compare Dallas Cowboys at Philadelphia Eagles on Polymarket and Kalshi";
+    const line = "how has the line moved for the dallas cowboys game";
+    const compare = "Compare the Dallas Cowboys game on Polymarket and Kalshi";
     const all = turnFollowUps(charts(), [`  ${line.toUpperCase()}? `, compare]);
     assert.equal(
       all.some((f) => f.text.startsWith("How has the line moved") || f.text === compare),
@@ -95,7 +106,7 @@ void describe("turnFollowUps", () => {
   });
 
   void it("offers a chart's prompts first when the question asked for that chart", () => {
-    const q = "what are the team stats?";
+    const q = "what are the team stats of the Cowboys and the Eagles?";
     assert.match(turnFollowUps(charts(q), [q])[0]?.text ?? "", /against the market/);
   });
 
