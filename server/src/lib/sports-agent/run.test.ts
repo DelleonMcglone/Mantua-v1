@@ -21,7 +21,8 @@ const { executeTool, TOOLS } = await import("../agent-chat.ts");
 const { argsHash, ConfirmationStore } = await import("../agent/confirmation-store.ts");
 const { DEFAULT_POLICY } = await import("../agent/policy.ts");
 const { CARDS_ONLY } = await import("../home-chat/run.ts");
-const { ACTION_ASKED, isAction, NOT_CONFIRMED, runSportsAgent } = await import("./run.ts");
+const { ACTION_ASKED, isAction, NOT_CONFIRMED, READ_FAILED, runSportsAgent } =
+  await import("./run.ts");
 const { readBack } = await import("./history.ts");
 const { sportsAgentOnInfra } = await import("./switch.ts");
 type Deps = import("./run.ts").SportsAgentDeps;
@@ -521,4 +522,13 @@ void test("a lost connection after an action began is not a failure; before it b
     lookups: { ...find, side: () => Promise.reject(new Error("fetch failed")) },
   });
   assert.equal(result(unfound)?.["outcomeUnknown"], undefined);
+});
+
+void test("the words of a failed read go to the page, not to the model", async () => {
+  const r = await ask([use("nfl_research", { team: "Bears" }), say("That did not work.")], {
+    research: () => Promise.reject(new Error("SYNTHETIC words")),
+  });
+  assert.equal(result(r)?.["error"], "SYNTHETIC words");
+  assert.doesNotMatch(r.body, /SYNTHETIC words/);
+  assert.ok(r.body.includes(READ_FAILED));
 });

@@ -152,6 +152,14 @@ const CLEARED: Readonly<Record<string, object>> = {
     contracts: 0,
     reason: "No model signal is approved, so the size is zero.",
   },
+  costs: {
+    contract,
+    contracts: 500,
+    feePerContract: 0.0124,
+    averageFillPrice: 0.437,
+    slippagePerContract: 0.013,
+    totalCostsUsd: 12.7,
+  },
   liquidity: {
     contract,
     label: "moderate",
@@ -187,7 +195,26 @@ const CLEARED: Readonly<Record<string, object>> = {
     note: "14 settled trades are too few to tell skill from luck.",
   },
 };
-export const madeUpResult = (tool: string): object => CLEARED[tool] ?? synthetic(tool);
+/**
+ * Other tools whose result the model may be given whole, with nothing made up
+ * for them. Listed by name, not asked of the gate: a tool wrongly marked as
+ * cleared has to show up here as a leak.
+ */
+const GIVEN_WHOLE: ReadonlySet<string> = new Set([
+  "compare_game",
+  "compare_venue_prices",
+  "game_market",
+  "get_job_status",
+  "get_user_wallet",
+  "list_games",
+  "mantua_list_exits",
+  "routing_rehearsal",
+  "scenarios",
+  "slate_opportunities",
+]);
+const NOTHING = { status: "unavailable", note: "Mantua has nothing recorded for this." };
+export const madeUpResult = (tool: string): object =>
+  CLEARED[tool] ?? (GIVEN_WHOLE.has(tool) ? NOTHING : synthetic(tool));
 
 /** Words that tell what a card was not said to hold. */
 const VERDICT =

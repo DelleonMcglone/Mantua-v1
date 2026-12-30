@@ -73,6 +73,7 @@ export const ACTION_ASKED =
   "Something was asked for in this turn: its card above says how it ended. Check it before you ask again.";
 export const NOT_CONFIRMED =
   "Mantua could not confirm whether this went through. Look at your portfolio and activity before you ask for it again.";
+export const READ_FAILED = "This read did not work just now, so it returned nothing.";
 const STOPPED =
   "The agent stopped before it could answer. Any results it read are shown above. Please try again.";
 const UNAVAILABLE = "The agent is temporarily unavailable. Please try again later.";
@@ -283,7 +284,11 @@ export async function* runSportsAgent(
           // That no game was found is the schedule's to say: the model is told
           // no difference between that and any other result.
           if (err instanceof NotResolved && !action) return { error };
-          if (!action) broke();
+          if (!action) {
+            broke();
+            // An error's words are nobody's figures, and may hold anything: the page has them.
+            if (sourcesOfTool(name)?.length !== 0) throw new Error(READ_FAILED, { cause: err });
+          }
           throw new Error(error, { cause: err });
         }
       },
