@@ -115,3 +115,11 @@ void test("only tools on cleared data return made-up results without planted val
     if (deniedSources(tool, "anthropic").length > 0) assert.ok(planted, tool);
   }
 });
+
+void test("a tool the model is given whole has clean made-up data, listed by name", () => {
+  // A tool newly marked as cleared fails here first: look at its sources, then list it.
+  for (const t of Object.keys(TOOL_SOURCES)) {
+    const clean = !JSON.stringify(madeUpResult(t)).includes(PLANTED);
+    assert.equal(clean, deniedSources(t, "anthropic").length === 0, t);
+  }
+});

@@ -201,6 +201,23 @@ const CLEARED: Readonly<Record<string, object>> = {
  * cleared has to show up here as a leak.
  */
 const GIVEN_WHOLE: ReadonlySet<string> = new Set([
+  "create_job",
+  "escalate_to_human",
+  "find_contract",
+  "fund_job",
+  "get_account_context",
+  "get_platform_status",
+  "get_portfolio",
+  "get_stadium_weather",
+  "manage_wallet",
+  "mantua_arm_exit",
+  "mantua_get_policy",
+  "mantua_preview_action",
+  "search_help",
+  "send",
+  "settle_job",
+  "start_paper_order",
+  "troubleshoot",
   "compare_game",
   "compare_venue_prices",
   "game_market",
