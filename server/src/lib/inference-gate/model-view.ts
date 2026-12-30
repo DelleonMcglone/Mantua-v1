@@ -164,7 +164,7 @@ const FIELDS = {
   mantua_execute_trade: ownTrade,
   mantua_sell_position: ownTrade,
   mantua_execute_combo: z.strictObject({ state: z.literal("confirmed") }),
-  mantua_execute_basket: z.strictObject({ filled: count, failed: count }),
+  mantua_execute_basket: z.strictObject({ filled: count, failed: count, unconfirmed: count }),
 } as const satisfies Readonly<Record<string, z.ZodType>>;
 
 /** The tools whose view carries fields. */

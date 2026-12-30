@@ -34,7 +34,17 @@ const VIEWS: Readonly<Record<string, (o: Fields) => Fields>> = {
   mantua_execute_trade: trade,
   mantua_sell_position: trade,
   mantua_execute_combo: (o) => (typeof o["txHash"] === "string" ? { state: "confirmed" } : {}),
-  mantua_execute_basket: (o) => ({ filled: o["filled"], failed: o["failed"] }),
+  mantua_execute_basket: (o) => {
+    // An order whose end is not known is not a failed one: the user might place it again.
+    const legs = Array.isArray(o["legs"]) ? (o["legs"] as unknown[]) : [];
+    const unconfirmed = legs.filter((l) => record(l)["outcomeUnknown"] === true).length;
+    const failed = o["failed"];
+    return {
+      filled: o["filled"],
+      failed: typeof failed === "number" ? failed - unconfirmed : failed,
+      unconfirmed,
+    };
+  },
 };
 
 export const SPORTS_AGENT_VIEWS: readonly string[] = Object.keys(VIEWS);

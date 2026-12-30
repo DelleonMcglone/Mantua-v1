@@ -229,3 +229,19 @@ void test("a previewed job is in the form its tool takes", async () => {
   });
   assert.deepEqual(await of("settle_job", { jobId: "7", reason: "good work" }), { jobId: "7" });
 });
+
+void test("the model is told an unanswered order is unconfirmed, not failed", () => {
+  const out = {
+    filled: 1,
+    failed: 2,
+    legs: [
+      { status: "filled" },
+      { status: "failed", outcomeUnknown: true, error: "Bad Gateway" },
+      { status: "failed", error: "This market is closed." },
+    ],
+  };
+  const given = ownFieldsOf("mantua_execute_basket", out, false);
+  assert.deepEqual(given, { filled: 1, failed: 1, unconfirmed: 1 });
+  const view = JSON.stringify(modelView("mantua_execute_basket", "R1", "done", given));
+  assert.match(view, /unconfirmed/);
+});

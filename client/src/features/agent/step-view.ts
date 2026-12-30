@@ -52,7 +52,7 @@ export const mayRetry = (steps: readonly ToolStep[]): boolean =>
       (s.display === "card" && str(rec(s.data)?.["previewId"]) !== null) ||
       (s.display === "card" && ACTION_TOOLS.has(s.tool) && s.status !== "error") ||
       // A step still running has no result yet, so nothing says which chat it is of:
-      // the button is left out in both, the one difference with the flag off.
+      // the button is left out in both, also with the flag off, unlike before.
       (ACTION_TOOLS.has(s.tool) && s.status === "running"),
   );
 
