@@ -113,19 +113,59 @@ const viewIn = (c: ReturnType<typeof ask>["c"], n: number) => {
 };
 
 void describe("behind the rights gate", () => {
-  void it("one tool's result may go to the model whole, the link to a paper order's own page", () => {
+  void it("the results that may go to the model whole, and those that may not, by name", () => {
     const all = offeredTools({ PORTFOLIO_INTEL: "operator", EXEC_SIM_ROUTING: "operator" });
     assert.ok(all.length > TOOLS.length);
-    assert.deepEqual(
-      all.filter((t) => deniedSources(t.name, "anthropic").length === 0).map((t) => t.name),
-      ["start_paper_order"],
-    );
+    const named = (whole: boolean) =>
+      all
+        .map((t) => t.name)
+        .filter((n) => (deniedSources(n, "anthropic").length === 0) === whole)
+        .sort();
+    assert.deepEqual(named(true), [
+      "assess_contract",
+      "attribution",
+      "compare_game",
+      "costs",
+      "expected_value",
+      "exposure",
+      "game_market",
+      "liquidity",
+      "list_games",
+      "nfl_research",
+      "nfl_table",
+      "nfl_week",
+      "pnl",
+      "portfolio",
+      "routing_rehearsal",
+      "scenarios",
+      "size_position",
+      "slate_opportunities",
+      "start_paper_order",
+    ]);
+    assert.deepEqual(named(false), [
+      "create_preview",
+      "decision_step",
+      "decisions",
+      "events",
+      "open_decision",
+      "paper_orders",
+      "portfolio_change",
+      "portfolio_joint_risk",
+      "research_findings",
+      "risk_status",
+      "thesis",
+    ]);
   });
 
-  void it("the risk status is marked from the venue's books: the model reads the written policy, no figure", async () => {
-    assert.deepEqual(sourcesOfTool("risk_status"), sourcesOfTool("exposure"));
-    for (const s of sourcesOfTool("pnl") ?? ["pnl is not classified"])
-      assert.ok(sourcesOfTool("risk_status")?.includes(s), s);
+  void it("the risk status counts losses from the ESPN and Sportradar finals: the model reads the written policy, no figure", async () => {
+    assert.deepEqual(deniedSources("risk_status", "anthropic"), [
+      "espn-site-api",
+      "sportradar-nfl",
+    ]);
+    // It is marked from the venue's books too, as these are.
+    for (const tool of ["exposure", "pnl"])
+      for (const s of sourcesOfTool(tool) ?? [`${tool} is not classified`])
+        assert.ok(sourcesOfTool("risk_status")?.includes(s), s);
     const { c, answer } = ask([
       msg([toolUse("risk_status", {}, "a")], "tool_use"),
       say("The paper risk status is not available right now."),
@@ -140,7 +180,7 @@ void describe("behind the rights gate", () => {
     assert.deepEqual(a.checks.withheld, [
       {
         tool: "risk_status",
-        sources: [...(sourcesOfTool("risk_status") ?? [])].sort(),
+        sources: ["espn-site-api", "sportradar-nfl"],
         results: 1,
         chars: JSON.stringify({ ...RESULT, input: {} }).length,
       },
@@ -149,20 +189,33 @@ void describe("behind the rights gate", () => {
 
   void it("a withheld result: the model reads the notice, the operator keeps the source", async () => {
     const { c, answer } = ask([
-      msg([toolUse("assess_contract", { contractId: "c-1" })], "tool_use"),
+      msg([toolUse("research_findings", { gameId: "2026_12_NYJ_MIA" })], "tool_use"),
       say("That information is not available right now."),
     ]);
     const a = await answer;
-    assert.equal(a.mode, "model", "an answer that says so asks for no call and no uncertainty");
+    assert.equal(a.mode, "model", "an answer that says so passes its check");
     assert.ok(!JSON.stringify(c.calls).includes(SECRET));
-    assert.deepEqual(viewIn(c, 1).data, { approvedModelSignals: 0 });
+    assert.deepEqual([viewIn(c, 1).status, viewIn(c, 1).data], ["shown", undefined]);
     assert.ok(JSON.stringify(a.sources).includes(SECRET));
+  });
+
+  void it("a cleared result: the model reads it whole and may quote it, and the answer rules then hold", async () => {
+    const read = msg([toolUse("assess_contract", { contractId: "c-1" })], "tool_use");
+    const quoted = "Mantua's call is Wait: net EV $0.42, interval −$0.10 to $0.95.";
+    const { c, answer } = ask([read, say(quoted)]);
+    const a = await answer;
+    assert.equal(a.mode, "model");
+    assert.equal(a.text, quoted);
+    assert.ok(JSON.stringify(c.calls[1]).includes(SECRET));
+    assert.deepEqual([a.unread, a.checks.withheld], [[], []]);
+    const bare = say("The net EV is $0.42.");
+    assert.equal((await ask([read, bare, bare]).answer).mode, "table", "no call, no uncertainty");
   });
 
   void it("what the model was not given supports nothing it says, and no reason quotes it", async () => {
     const guess = say("Mantua's call is Wait: net EV $0.42, interval −$0.10 to $0.95.");
     const { c, answer } = ask([
-      msg([toolUse("assess_contract", { contractId: "c-1" })], "tool_use"),
+      msg([toolUse("research_findings", { gameId: "2026_12_NYJ_MIA" })], "tool_use"),
       guess,
       guess,
     ]);
@@ -212,7 +265,7 @@ void describe("what the model is told of the conversation", () => {
       [
         turn("hello", "Hi.", []),
         turn("status?", "All is well.", ["get_platform_status"]),
-        turn("score?", SECRET, ["compare_game"]),
+        turn("score?", SECRET, ["research_findings"]),
         turn("again?", `As I said, ${SECRET}`, []),
       ],
       10,
@@ -227,7 +280,7 @@ void describe("what the model is told of the conversation", () => {
   });
 
   void it("also when the restricted answer is older than the turns told, or its tools are not known", () => {
-    const old = turn("score?", SECRET, ["compare_game"]);
+    const old = turn("score?", SECRET, ["research_findings"]);
     assert.equal(
       toldOf([old, turn("again?", SECRET, [])], 1, NONE, "x").history[1]?.text,
       WITHHELD_TEXT,
@@ -261,7 +314,7 @@ void describe("what the model is told of the conversation", () => {
 
   void it("a game in focus is told when the conversation is clean, or the user typed it", () => {
     assert.deepEqual(toldOf([turn("hi", "Hi.", [])], 5, focus, "x").focus, focus);
-    const old = turn(`Compare ${GAME}`, SECRET, ["compare_game"]);
+    const old = turn(`Compare ${GAME}`, SECRET, ["research_findings"]);
     assert.deepEqual(toldOf([old], 5, focus, "x").focus.gameIds, [GAME]);
   });
 });
@@ -474,13 +527,16 @@ void describe("what the model and the operator are told of an action", () => {
       [
         msg(
           [
-            toolUse("compare_game", { game: 1 }, "a"),
+            toolUse("research_findings", { game: 1 }, "a"),
             toolUse("no_such_tool", {}, "b"),
             toolUse("create_preview", { contractId: "c-1", size: 5 }, "c"),
           ],
           "tool_use",
         ),
-        msg([text("One more."), toolUse("costs", { contractId: "c-1", size: 1 }, "d")], "tool_use"),
+        msg(
+          [text("One more."), toolUse("research_findings", { gameId: "2026_12_NYJ_MIA" }, "d")],
+          "tool_use",
+        ),
         say("Which game?"),
       ],
       { approve: false },
@@ -504,7 +560,7 @@ void describe("what the model and the operator are told of an action", () => {
     ] as [AssistantTool["run"], string][]) {
       const { c, answer } = ask(
         [
-          msg([toolUse("costs", { contractId: "c-1", size: 1 })], "tool_use"),
+          msg([toolUse("research_findings", { gameId: "2026_12_NYJ_MIA" })], "tool_use"),
           say("Not available."),
         ],
         { tools: fakes(run) },
@@ -519,13 +575,14 @@ void describe("what the model and the operator are told of an action", () => {
     const guess = say("The platform status is 0.42.");
     const { c, answer } = ask(
       [
-        msg([toolUse("costs", { contractId: "c-1", size: 1 }, "a")], "tool_use"),
+        msg([toolUse("research_findings", { gameId: "2026_12_NYJ_MIA" }, "a")], "tool_use"),
         msg([toolUse("get_platform_status", { note: "x" }, "b")], "tool_use"),
         guess,
       ],
       { tools },
     );
     assert.equal((await answer).mode, "model");
+    assert.match(results(c, 1)[0] ?? "", /"own_fields_only"/);
     assert.match(results(c, 2)[0] ?? "", /0\.42/);
   });
 
@@ -551,7 +608,7 @@ void describe("what the model and the operator are told of an action", () => {
         ...msg(
           [
             { type: "text", text: "Looking.", citations: [{ cited_text: "quoted" }] } as never,
-            toolUse("costs", { contractId: "c-1", size: 1 }, id),
+            toolUse("research_findings", { gameId: "2026_12_NYJ_MIA" }, id),
           ],
           "tool_use",
         ),

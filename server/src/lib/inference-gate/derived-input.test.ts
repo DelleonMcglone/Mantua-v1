@@ -210,7 +210,7 @@ void test("A8 review B-4, L-6: only a plain empty object or the exact stand-in i
 void test("A8 review L-1: an own-records result withheld for its input says the call was made and must not be repeated", () => {
   const messages = [
     ...RESTRICTED,
-    says(use("b", "mantua_execute_trade", { note: SECRET }), use("c", "get_game", { g: SECRET })),
+    says(use("b", "send", { note: SECRET }), use("c", "get_game", { g: SECRET })),
     gives(result("b", OWN), result("c", SECRET)),
   ];
   const once = screen(messages);

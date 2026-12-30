@@ -167,6 +167,7 @@ async function same(s: Scenario): Promise<Ran> {
 /** The first of these a tool's own schema takes. */
 const INPUTS: Record<string, unknown>[] = [
   {},
+  { team: "Jets" },
   { gameId: GAME },
   { contractId: "c-1" },
   { contractId: "c-1", size: 12 },

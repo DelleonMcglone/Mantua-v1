@@ -4,12 +4,15 @@ import {
   analyzePrompt,
   assessmentTone,
   factorStateLabel,
+  followUpPrompt,
   gapLabel,
+  oneTeam,
   paperTradeChips,
   paperTradePrompt,
   pctOf,
   priorityTone,
   referenceLabel,
+  whatWouldChangePrompt,
 } from "./slate-card-core.ts";
 
 describe("slate card helpers (Task 110)", () => {
@@ -30,39 +33,52 @@ describe("slate card helpers (Task 110)", () => {
     assert.equal(priorityTone(null), "neutral");
   });
   it("prompts name the matchup and keep paper trading simulated", () => {
-    assert.equal(analyzePrompt("Cardinals @ Seahawks"), "Analyze Cardinals @ Seahawks in depth.");
-    assert.match(
-      paperTradePrompt("Commanders", "Rams @ Commanders"),
-      /^Paper trade \$25 on Commanders/,
-    );
-    assert.match(
-      paperTradePrompt("Commanders", "Rams @ Commanders"),
-      /Do not execute any real trade/,
-    );
+    assert.equal(analyzePrompt("Cardinals @ Seahawks"), "Analyze the Seahawks game in depth.");
+    assert.match(paperTradePrompt("Commanders"), /^Paper trade \$25 on Commanders/);
+    assert.match(paperTradePrompt("Commanders"), /Do not execute any real trade/);
     // Either side can be paper traded; an older stored brief has one side.
     assert.deepEqual(
-      paperTradeChips(
-        {
-          paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
-          paperSides: [
-            { outcomeIndex: 1, team: "Eagles" },
-            { outcomeIndex: 0, team: "Cowboys" },
-          ],
-        },
-        "Eagles @ Cowboys",
-      ).map((c) => c.label),
+      paperTradeChips({
+        paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
+        paperSides: [
+          { outcomeIndex: 1, team: "Eagles" },
+          { outcomeIndex: 0, team: "Cowboys" },
+        ],
+      }).map((c) => c.label),
       ["Paper trade Eagles ($25)", "Paper trade Cowboys ($25)"],
     );
     assert.deepEqual(
-      paperTradeChips(
-        { paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" } },
-        "Eagles @ Cowboys",
-      ).map((c) => c.text),
-      [paperTradePrompt("Eagles", "Eagles @ Cowboys")],
+      paperTradeChips({
+        paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
+      }).map((c) => c.text),
+      [paperTradePrompt("Eagles")],
     );
-    assert.deepEqual(paperTradeChips({ paperTrade: null, paperSides: [] }, "A @ B"), []);
+    assert.deepEqual(paperTradeChips({ paperTrade: null, paperSides: [] }), []);
     assert.equal(referenceLabel("book"), "Book");
     assert.equal(factorStateLabel("interpreted"), "model");
+  });
+});
+
+describe("a chip names one team of a game", () => {
+  it("the home side of every wording, and leaves other words alone", () => {
+    assert.equal(oneTeam("Cardinals @ Seahawks"), "the Seahawks game");
+    assert.equal(oneTeam("Denver Broncos at Las Vegas Raiders"), "the Las Vegas Raiders game");
+    assert.equal(oneTeam("Leeds United v Fulham"), "the Leeds United game");
+    assert.equal(oneTeam("DEN @ LV"), "the LV game");
+    assert.equal(oneTeam("the Bears game"), "the Bears game");
+  });
+  it("in every prompt, and in the server's own follow-up", () => {
+    const game = "Denver Broncos @ Las Vegas Raiders";
+    for (const text of [
+      analyzePrompt(game),
+      whatWouldChangePrompt(game),
+      followUpPrompt(`Analyze ${game} in depth.`),
+    ]) {
+      assert.match(text, /the Las Vegas Raiders game/);
+      assert.doesNotMatch(text, /Broncos/);
+    }
+    const other = "Which injuries could materially change these forecasts?";
+    assert.equal(followUpPrompt(other), other);
   });
 });
 
@@ -94,7 +110,7 @@ describe("prediction-market and research helpers (Task 111 / 112)", async () => 
     assert.equal(hasKalshi({ header: { ...header, kalshiMatched: 2 } }), true);
     assert.match(
       predictionMarketsPrompt("Cardinals @ Seahawks"),
-      /^What do Polymarket and Kalshi say about Cardinals @ Seahawks/,
+      /^What do Polymarket and Kalshi say about the Seahawks game, and/,
     );
   });
   it("venue gaps read like with like: pregame, live vs live, or not synchronized (Task 113)", async () => {

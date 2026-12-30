@@ -38,6 +38,9 @@ const MANTUA_SOURCES: Record<string, string> = {
   get_nfl_schedule: "schedule",
   get_league_schedule: "schedule",
   get_league_standings: "standings",
+  nfl_research: "NFL research",
+  nfl_week: "NFL week",
+  nfl_table: "NFL standings",
   // The logged-out analyst's reads.
   get_market_data: "market data",
   get_signals: "signals",

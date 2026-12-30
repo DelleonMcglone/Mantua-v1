@@ -92,6 +92,15 @@ const policy = z.strictObject({
     .max(10),
 });
 
+/** The Sports Agent's user: their wallet, their own limits and what they paid for (D-204). */
+const usd = z.number().min(0).max(1_000_000_000);
+const received = z.string().regex(/^\d{1,12}\.\d{2} (YES|USDC)$/);
+const count = z.number().int().min(0).max(100_000);
+const ownTrade = z.strictObject({
+  state: z.enum(["confirmed", "pending"]),
+  received: received.nullable(),
+});
+
 /** A stand-in the app makes for a game or contract it found, so that no source's id is needed. */
 export const HANDLE = /^(game|contract)-[1-9]\d?$/;
 const handle = z.string().regex(HANDLE);
@@ -134,6 +143,28 @@ const FIELDS = {
     openIn,
     preview: z.strictObject({ id: previewId, expiresAt: at, confirmIn }).optional(),
   }),
+  mantua_daily_brief: z.strictObject({
+    usdcBalance: usd,
+    dailyCapUsd: usd,
+    spentTodayUsd: usd,
+    remainingTodayUsd: usd,
+  }),
+  mantua_get_portfolio: z.strictObject({
+    balances: z
+      .array(
+        z.strictObject({
+          symbol: z.enum(["USDC", "EURC"]),
+          balance: z.string().regex(/^\d{1,15}(\.\d{1,18})?$/),
+        }),
+      )
+      .max(10),
+  }),
+  // How many trades, never how they came out: that is a game's result.
+  mantua_get_performance: z.strictObject({ trades: count }),
+  mantua_execute_trade: ownTrade,
+  mantua_sell_position: ownTrade,
+  mantua_execute_combo: z.strictObject({ state: z.literal("confirmed") }),
+  mantua_execute_basket: z.strictObject({ filled: count, failed: count }),
 } as const satisfies Readonly<Record<string, z.ZodType>>;
 
 /** The tools whose view carries fields. */

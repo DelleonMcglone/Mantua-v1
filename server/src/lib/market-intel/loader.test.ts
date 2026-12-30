@@ -232,7 +232,7 @@ void test("the asked outcome's contract is loaded with its terms, its book, its 
   });
 });
 
-void test("through the tool: one venue is priced, the consensus is withheld, and nothing is named or ranked", async () => {
+void test("through the tool: one venue is priced, the consensus is a reference only, and nothing is named or ranked", async () => {
   const o = await compare({ a: stored(), b: AWAY }).result;
   const a = only(o);
   assert.equal(a.status, "ok");
@@ -240,11 +240,13 @@ void test("through the tool: one venue is priced, the consensus is withheld, and
   assert.equal(a.quote?.netUsd, 2.22129);
   assert.equal(o.comparison.best, null);
   assert.deepEqual(o.comparison.ranked, []);
-  // the-odds-api has no display right: no price, no time, no source
+  // the-odds-api may be shown (D-204): its price is context, never a venue's row
   const ref = o.rows.find((r) => r.label === "reference");
   assert.ok(ref?.label === "reference");
-  assert.deepEqual([ref.status, ref.price, ref.at, ref.sourceId], ["restricted", null, null, null]);
-  assert.doesNotMatch(JSON.stringify(o), /0\.61/);
+  assert.deepEqual(
+    [ref.status, ref.price, ref.at, ref.sourceId],
+    ["ok", 0.61, "2027-01-10T17:59:55.000Z", "the-odds-api"],
+  );
 });
 
 void test("Kalshi is never read, even when the caller asks for it and every right is granted", async () => {
@@ -273,10 +275,32 @@ void test("Kalshi is never read, even when the caller asks for it and every righ
   assert.deepEqual(alone.asked, []);
 });
 
-void test("with a model destination every row is restricted and the stores are not read", async () => {
+void test("for the approved model provider: Polymarket and the consensus are given, Kalshi is denied and never read", async () => {
+  const { asked, result } = compare(
+    { a: stored(), b: AWAY, k: stored({ venue: "kalshi" }) },
+    { venues: ["polymarket", "kalshi"], inferenceDestination: "anthropic" },
+  );
+  const o = await result;
+  assert.deepEqual(asked, ["crossVenue polymarket", "market polymarket", "spec a"]);
+  assert.deepEqual(
+    o.rows.map((r) => [r.label, r.status]),
+    [
+      ["executable", "ok"],
+      ["reference", "ok"],
+      ["executable", "restricted"],
+    ],
+  );
+  const k = o.rows.find((r) => r.label === "executable" && r.venue === "kalshi");
+  assert.ok(k?.label === "executable");
+  assert.deepEqual([k.quote, k.receivedAt, k.contractId], [null, null, null]);
+  assert.match(k.reasons.join("; "), /sending to anthropic is prohibited/);
+  assert.equal(o.comparison.best, null);
+});
+
+void test("with any other model destination every row is restricted and the stores are not read", async () => {
   const { asked, result } = compare(
     { a: stored(), b: AWAY },
-    { venues: ["polymarket", "kalshi"], inferenceDestination: "anthropic" },
+    { venues: ["polymarket", "kalshi"], inferenceDestination: "another-provider" },
   );
   const o = await result;
   assert.deepEqual(asked, []);

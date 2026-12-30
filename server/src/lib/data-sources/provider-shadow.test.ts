@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { providerShadow, syntheticShadow } from "./provider-shadow.ts";
 
-test("unverified evaluation refuses both feeds before reading observations", () => {
+test("prohibited or unverified evaluation refuses both feeds before reading observations", () => {
   const r = providerShadow("nfl", "espn-site-api", "sportradar-nfl", () =>
     assert.fail("read denied"),
   );
@@ -11,7 +11,7 @@ test("unverified evaluation refuses both feeds before reading observations", () 
   assert.deepEqual(
     r.sources.map((s) => [s.commercial, s.evaluation, s.settlement]),
     [
-      ["unverified", "unverified", "unverified"],
+      ["unverified", "prohibited", "unverified"],
       ["permitted", "unverified", "unverified"],
     ],
   );

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { FactTableView } from "./FactTableView.tsx";
 import type { FactCard } from "./fact-card.ts";
 
@@ -10,18 +11,10 @@ export function UnreadableFacts() {
   );
 }
 
-/**
- * One tool result in full: what was found, in words, as label and value
- * rows and as tables. Every value is drawn as text.
- */
-export function FactCardView({ card }: { card: FactCard }) {
+/** Rows, sentences, tables and notes, without a frame or a title. */
+export function FactBody({ card }: { card: FactCard }) {
   return (
-    <section
-      data-testid="fact-card"
-      aria-label={card.title}
-      className="flex min-w-0 flex-col gap-2.5 rounded-md border border-border-soft bg-bg-elev p-3.5"
-    >
-      <h3 className="text-[13px] font-semibold leading-snug break-words">{card.title}</h3>
+    <>
       {card.pairs.length > 0 && (
         <dl className="text-[12.5px]">
           {card.pairs.map((p) => (
@@ -58,6 +51,24 @@ export function FactCardView({ card }: { card: FactCard }) {
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * One tool result in full: what was found, in words, as label and value
+ * rows and as tables. Every value is drawn as text.
+ */
+export function FactCardView({ card, children }: { card: FactCard; children?: ReactNode }) {
+  return (
+    <section
+      data-testid="fact-card"
+      aria-label={card.title}
+      className="flex min-w-0 flex-col gap-2.5 rounded-md border border-border-soft bg-bg-elev p-3.5"
+    >
+      <h3 className="text-[13px] font-semibold leading-snug break-words">{card.title}</h3>
+      <FactBody card={card} />
+      {children}
     </section>
   );
 }

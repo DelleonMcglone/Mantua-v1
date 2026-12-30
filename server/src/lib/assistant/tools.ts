@@ -15,10 +15,12 @@ import { DECISION_TOOLS } from "./tools-decisions.ts";
 import { EXEC_SIM_TOOLS, PAPER_TOOLS } from "./tools-paper.ts";
 import { PLAN_TOOLS } from "./tools-plan.ts";
 import { PORTFOLIO_INTEL_TOOLS, PORTFOLIO_TOOLS_LIST } from "./tools-portfolio.ts";
+import { RESEARCH_TOOLS } from "./tools-research.ts";
 import { SLATE_TOOLS } from "./tools-slate.ts";
 
 /** The allowlist. */
 export const TOOLS: readonly AssistantTool[] = [
+  ...RESEARCH_TOOLS,
   ...SLATE_TOOLS,
   ...CONTRACT_TOOLS,
   ...PLAN_TOOLS,

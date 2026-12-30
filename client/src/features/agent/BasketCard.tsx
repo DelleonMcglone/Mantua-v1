@@ -40,11 +40,14 @@ export function BasketPreviewCard({
   legs,
   totalUsdc,
   budgetUsdc,
+  detail,
   approve,
 }: {
   legs: BasketPreviewLeg[];
   totalUsdc: number;
   budgetUsdc: number | null;
+  /** More on the legs, read before approving. */
+  detail?: React.ReactNode;
   approve: React.ReactNode;
 }) {
   const blocked = legs.filter((l) => !l.executable);
@@ -77,6 +80,7 @@ export function BasketPreviewCard({
           {blocked.map((l) => `${legName(l)}: ${l.blockers.join(" ")}`).join(" · ")}
         </Banner>
       )}
+      {detail}
       {blocked.length === 0 && approve}
     </div>
   );

@@ -337,8 +337,8 @@ export async function converseOnNewLoop(
       const faithfulness = checkFaithfulness(text, [
         ...read.map((s) => s.data),
         ...views.map((v) => ({ input: withoutIds(v.input), ...objectOf(v.given.data) })),
-        // The full name of a team the user named by its nickname is Mantua's own list's.
-        ...(views.length > 0 ? [KNOWN_TEAM_NAMES] : []),
+        // The full name of a team is Mantua's own list's: a result can hold its code alone.
+        KNOWN_TEAM_NAMES,
       ]);
       // The labels a result's subject asks for hold for a view as well; a call it was not given does not.
       const about = views.map((v) => v.tool).filter((t) => !OPPORTUNITY_TOOLS.has(t));

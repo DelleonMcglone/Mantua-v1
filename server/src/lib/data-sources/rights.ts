@@ -140,18 +140,6 @@ export const OBSERVED_BEYOND_REGISTER: readonly ObservedUse[] = [
     note: "Sportradar content is placed in Claude prompts; agreement terms on processors unread",
   },
   {
-    source: "nflverse",
-    question: "model_provider",
-    where: "research agents and chat tools",
-    note: "nflverse-derived facts reach Claude prompts; OD-1 still open",
-  },
-  {
-    source: "polymarket-intl",
-    question: "store",
-    where: "venue_observations, venue_* (lib/venue-data/store.ts), switched",
-    note: "Stored behind POLYMARKET_OBSERVATIONS_ENABLED / VENUE_DATA_ENABLED",
-  },
-  {
     source: "polymarket-intl",
     question: "derivatives",
     where: "lib/paper (paper fills priced from venue quotes, D-182)",

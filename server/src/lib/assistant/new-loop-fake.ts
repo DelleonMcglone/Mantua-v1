@@ -1,8 +1,8 @@
 /**
  * Test support for the assistant's new loop: a model with the real adapter
  * and no rights screening, so both loops can be given the same scripted
- * replies and read the same results. Every source is withheld on the real
- * path today, which would leave nothing to compare. For tests only.
+ * replies and read the same results. Some results are withheld on the real
+ * path, which would leave them out of the comparison. For tests only.
  */
 
 import type { GatedModel } from "../agent-infra/gated-model.ts";

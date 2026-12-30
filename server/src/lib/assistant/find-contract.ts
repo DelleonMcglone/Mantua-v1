@@ -111,7 +111,7 @@ export const findContractTool = (
       .sort((a, b) => a.kickoffMs - b.kickoffMs)
       .at(0);
     const wins = next
-      ? (await getMarket(db, next.gameId, now)).contracts.filter(
+      ? (await getMarket(db, next.gameId, now, ["polymarket"])).contracts.filter(
           (c) =>
             c.contract.venue === "polymarket" &&
             c.mapping.status === "mapped" &&

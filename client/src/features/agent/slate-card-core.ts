@@ -304,20 +304,42 @@ export function factorStateLabel(state: BriefFactor["state"]): string {
   return state === "confirmed" ? "confirmed" : state === "interpreted" ? "model" : "unverified";
 }
 
-/** The chip prompts, tied to the actual matchup. */
-export function analyzePrompt(matchup: string): string {
-  return `Analyze ${matchup} in depth.`;
+/**
+ * One team of a game, as the chips name it. A chip is sent as the reader's
+ * own words, which an AI model reads, and which teams meet is a feed's: the
+ * server finds the game from one name. "A @ B" gives "the B game", "H v A"
+ * "the H game"; any other wording is kept as it is.
+ */
+export function oneTeam(matchup: string): string {
+  const usual = matchup.split(/ @ | at /);
+  if (usual.length === 2) return `the ${usual[1].trim()} game`;
+  const threeWay = matchup.split(" v ");
+  return threeWay.length === 2 ? `the ${threeWay[0].trim()} game` : matchup;
 }
 
-export function paperTradePrompt(team: string, matchup: string, usd = 25): string {
-  return `Paper trade $${String(usd)} on ${team} to win (${matchup}) and record your thesis. Do not execute any real trade.`;
+/** The chip prompts, tied to the actual game. */
+export function analyzePrompt(matchup: string): string {
+  return `Analyze ${oneTeam(matchup)} in depth.`;
+}
+
+export function whatWouldChangePrompt(matchup: string): string {
+  return `What would change the read on ${oneTeam(matchup)}?`;
+}
+
+/** A follow-up the server wrote, with a game in it named by one team. */
+export function followUpPrompt(text: string): string {
+  const m = /^Analyze (.+) in depth\.$/.exec(text);
+  return m === null ? text : analyzePrompt(m[1]);
+}
+
+export function paperTradePrompt(team: string, usd = 25): string {
+  return `Paper trade $${String(usd)} on ${team} to win and record your thesis. Do not execute any real trade.`;
 }
 
 /** One chip per side the user may paper trade: both sides when the brief
  *  lists them, else the single side an older stored brief suggested. */
 export function paperTradeChips(
   decision: Pick<MatchupBrief["decision"], "paperTrade" | "paperSides">,
-  matchup: string,
 ): { label: string; text: string }[] {
   const sides =
     decision.paperSides && decision.paperSides.length > 0
@@ -327,7 +349,7 @@ export function paperTradeChips(
         : [];
   return sides.map((s) => ({
     label: `Paper trade ${s.team} ($25)`,
-    text: paperTradePrompt(s.team, matchup),
+    text: paperTradePrompt(s.team),
   }));
 }
 
@@ -365,7 +387,7 @@ export function hasKalshi(slate: Pick<SlateResult, "header">): boolean {
 }
 
 export function predictionMarketsPrompt(matchup: string): string {
-  return `What do Polymarket and Kalshi say about ${matchup}, and how do they compare with the sportsbook line?`;
+  return `What do Polymarket and Kalshi say about ${oneTeam(matchup)}, and how do they compare with the sportsbook line?`;
 }
 
 /** Task 112 — Research further is a workflow: the chip runs it. */
@@ -374,7 +396,7 @@ export function isResearchAssessment(a: SlateAssessment | BriefAssessment | null
 }
 
 export function researchFurtherPrompt(matchup: string): string {
-  return `Research ${matchup} further: run Mantua's checks and the Polymarket and Kalshi prices, and say which questions stay open. No real trades.`;
+  return `Research ${oneTeam(matchup)} further: run Mantua's checks and the Polymarket and Kalshi prices, and say which questions stay open. No real trades.`;
 }
 
 export function referenceLabel(source: "book" | "pool" | null): string {

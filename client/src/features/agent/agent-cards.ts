@@ -10,7 +10,7 @@ export interface SimulationResult {
   direction: "buy" | "sell";
   amountRaw: string;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   market: { tradability: string; league: string | null; impliedProbabilityBps: number | null };
   estimate: {
     amountIn: string;
@@ -42,7 +42,7 @@ export function simulationCard(sim: SimulationResult): {
   canConfirm: boolean;
 } {
   const amount = usd6(sim.amountRaw);
-  const side = sim.outcomeIndex === 0 ? "home" : "away";
+  const side = sim.outcomeIndex === 2 ? "Draw" : sim.outcomeIndex === 0 ? "home" : "away";
   const title =
     sim.direction === "buy"
       ? `Buy ${money(amount)} of ${side} YES`

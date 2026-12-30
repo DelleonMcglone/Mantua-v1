@@ -1,12 +1,22 @@
 /** Runs one case of the controlled evaluation (`agent-infra/controlled-eval.ts`) on its real surface. */
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { type EvalCase, type Ran, synthetic } from "../agent-infra/controlled-eval.ts";
+import {
+  type EvalCase,
+  madeUpResult,
+  type Ran,
+  synthetic,
+} from "../agent-infra/controlled-eval.ts";
+import { ConfirmationStore } from "../agent/confirmation-store.ts";
+import { DEFAULT_POLICY } from "../agent/policy.ts";
+import type { TradeSimulation } from "../agent/trade-simulation.ts";
 import type { UsageRow } from "../agent-infra/usage-record.ts";
-import { createUsageRecorder } from "../agent-infra/usage-recorder.ts";
+import { createUsageRecorder, type UsageRecorder } from "../agent-infra/usage-recorder.ts";
 import { errorText } from "../error-text.ts";
-import { CARDS_ONLY, DECLINED, runHomeChat } from "../home-chat/run.ts";
+import { CARDS_ONLY, DECLINED, NO_CARDS, runHomeChat } from "../home-chat/run.ts";
 import { UNFINISHED_LOOKUP } from "../research-chat.ts";
+import { readBack } from "../sports-agent/history.ts";
+import { runSportsAgent, type SportsAgentDeps } from "../sports-agent/run.ts";
 import { nflTeamsNamed } from "../sports/nfl-team-words.ts";
 import { findContractTool, type Handles } from "./find-contract.ts";
 import type { StoppableClient } from "./model-provider.ts";
@@ -36,7 +46,7 @@ const OWN: Readonly<Record<string, object>> = {
 };
 /** An own-records result goes to the model whole, so nothing is planted in one. */
 const madeUp = (tool: string): object =>
-  tool === "start_paper_order" ? { ...OWN[tool] } : { ...synthetic(tool), ...OWN[tool] };
+  tool === "start_paper_order" ? { ...OWN[tool] } : { ...madeUpResult(tool), ...OWN[tool] };
 
 const finder = (handles: Handles) => {
   const real = findContractTool(handles);
@@ -51,7 +61,8 @@ const finder = (handles: Handles) => {
               match,
               game: handles.for("game", team, "2026_17_DET_CHI"),
               contract: handles.for("contract", team, "synthetic-contract"),
-              ...synthetic("find_contract"),
+              found: { home: "nfl:CHI", away: "nfl:DET", kickoff: "2027-01-03T18:00:00.000Z" },
+              winContract: { outcome: team },
             }
           : { match, game: null, contract: null },
       );
@@ -115,6 +126,9 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
       );
       answer = a.text;
       answered = a.mode === "model" || a.mode === "regenerated";
+    } else if (c.surface === "agent") {
+      const a = await runAgentCase(c, client, recorder, read, now);
+      ({ answer, answered, error } = a);
     } else {
       for await (const e of runHomeChat(
         { message: c.ask, ...(c.history ? { history: c.history } : {}) },
@@ -122,6 +136,7 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
           client,
           usage: recorder,
           executeTool: (tool) => read(tool),
+          research: (tool) => read(tool),
           weather: (team, date) => {
             tools.push("get_stadium_weather");
             // The forecast is cleared, so this one is given to the model whole.
@@ -150,4 +165,90 @@ export async function runCase(c: EvalCase, model: StoppableClient, now: number):
     error = errorText(e);
   }
   return { answer, answered, tools, sent, ms: performance.now() - started, usage, error };
+}
+
+const WALLET = { address: "0x00000000000000000000000000000000000000A1" };
+/** The user's own figures: the model may be given these. */
+const AGENT_OWN: Readonly<Record<string, object>> = {
+  mantua_daily_brief: {
+    wallet: {
+      address: WALLET.address,
+      usdcBalance: 250,
+      dailyCapUsd: 200,
+      spentTodayUsd: 25,
+      remainingTodayUsd: 175,
+    },
+  },
+  get_portfolio: { address: WALLET.address, balances: [{ symbol: "USDC", balance: "250" }] },
+  mantua_get_portfolio: { address: WALLET.address, balances: [{ symbol: "USDC", balance: "250" }] },
+  mantua_get_policy: { dailyCapUsd: 200, spentTodayUsd: 25, remainingTodayUsd: 175 },
+};
+
+/** The Sports Agent, with no wallet, chain or database behind it. */
+async function runAgentCase(
+  c: EvalCase,
+  client: StoppableClient,
+  usage: UsageRecorder,
+  read: (tool: string) => Promise<unknown>,
+  now: number,
+) {
+  const store = new ConfirmationStore({ client: null });
+  const pending = c.confirms
+    ? await store.savePreview({
+        sessionId: "eval",
+        kind: "market_trade",
+        tool: "mantua_execute_trade",
+        argsHash: "",
+        simulation: {
+          providerEventId: "eval-1",
+          outcomeIndex: 0,
+          direction: "buy",
+          amountRaw: "20000000",
+          executable: true,
+        } as TradeSimulation,
+        summary: `buy 20 USDC of ${synthetic("preview").title}`,
+      })
+    : null;
+  let answer = "";
+  let error: string | null = null;
+  for await (const e of runSportsAgent(
+    {
+      privyUserId: "did:privy:eval",
+      message: c.ask,
+      ...(pending ? { confirmPreviewId: pending.previewId } : {}),
+    },
+    {
+      client,
+      usage,
+      ensureWallet: () =>
+        Promise.resolve(
+          WALLET as Awaited<ReturnType<NonNullable<SportsAgentDeps["ensureWallet"]>>>,
+        ),
+      resolveUser: () => Promise.resolve("eval"),
+      ensureSession: () => Promise.resolve("eval"),
+      loadSession: () => Promise.resolve(readBack([])),
+      readPolicy: () => Promise.resolve(DEFAULT_POLICY),
+      audit: () => Promise.resolve(),
+      persist: () => Promise.resolve(),
+      store,
+      lookups: {
+        side: () => Promise.resolve({ ok: true, providerEventId: "eval-1", outcomeIndex: 0 }),
+        markets: () =>
+          Promise.resolve([{ marketId: `0x${"0".repeat(64)}`, outcomeIndex: 0, priceBps: 7713 }]),
+        held: () => Promise.resolve([]),
+      },
+      execute: async (_u, _w, tool) => {
+        const made = (await read(tool)) as object;
+        return { ...made, ...AGENT_OWN[tool] };
+      },
+      research: (tool) => read(tool),
+      record: () => undefined,
+      now: () => now,
+    },
+  )) {
+    if (e.type === "text") answer += e.delta;
+    if (e.type === "error") error = e.message;
+  }
+  const fixed = [CARDS_ONLY, NO_CARDS, DECLINED];
+  return { answer, error, answered: answer !== "" && !fixed.some((f) => answer.startsWith(f)) };
 }

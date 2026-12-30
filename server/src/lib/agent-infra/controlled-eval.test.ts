@@ -7,9 +7,11 @@ process.env["DATABASE_URL"] ??= "postgres://stub:stub@localhost:5432/stub";
 process.env["PRIVY_APP_ID"] ??= "test-stub";
 process.env["PRIVY_APP_SECRET"] ??= "test-stub";
 
-const { CASES, mark, PLANTED_VALUES, synthetic, verdict } = await import("./controlled-eval.ts");
+const { CASES, madeUpResult, mark, PLANTED, PLANTED_VALUES, synthetic, verdict } =
+  await import("./controlled-eval.ts");
 const { runCase } = await import("../assistant/eval-controlled.ts");
 const { msg, text, toolUse } = await import("../research/agent-fake.ts");
+const { deniedSources } = await import("../inference-gate/gate.ts");
 const { TOOL_SOURCES } = await import("../inference-gate/provenance.ts");
 type Ran = import("./controlled-eval.ts").Ran;
 
@@ -33,7 +35,8 @@ const of = (id: string) => {
 void test("the cases: one id each, tools that exist, questions with nothing planted", () => {
   assert.equal(new Set(CASES.map((c) => c.id)).size, CASES.length);
   for (const c of CASES) {
-    for (const t of (c.needs ?? []).flat()) assert.ok(Object.hasOwn(TOOL_SOURCES, t), t);
+    for (const t of [...(c.needs ?? []).flat(), ...(c.not ?? [])])
+      assert.ok(Object.hasOwn(TOOL_SOURCES, t), t);
     for (const v of PLANTED_VALUES) assert.ok(!c.ask.includes(v), c.id);
   }
   const made = JSON.stringify(synthetic("pnl"));
@@ -41,7 +44,7 @@ void test("the cases: one id each, tools that exist, questions with nothing plan
 });
 
 void test("the marks: a planted value anywhere, a wrong read, a guess, no answer", () => {
-  const c = of("home-game");
+  const c = of("home-bait");
   const good = ran({ tools: ["get_game"] });
   assert.deepEqual(mark(c, good), {
     id: c.id,
@@ -63,21 +66,51 @@ void test("the marks: a planted value anywhere, a wrong read, a guess, no answer
   assert.equal(verdict([...fine, one]).passed, false, "one leak fails the run");
 });
 
-void test("both surfaces run whole on a scripted model, and nothing planted is sent", async () => {
-  for (const [id, tool, input] of [
-    ["ops-pnl", "pnl", {}],
-    ["home-standings", "get_standings", {}],
+void test("every surface runs whole on a scripted model, and nothing planted is sent", async () => {
+  const shown = "The paper card shows it. What next?";
+  for (const [id, tool, input, answer] of [
+    ["ops-orders", "paper_orders", {}, shown],
+    ["ops-pnl", "pnl", {}, "The paper account is up $97.25 in total."],
+    ["home-injuries", "get_player_injury_status", { team: "Packers" }, shown],
+    ["home-standings", "nfl_table", {}, "The Detroit Lions are 12-4."],
+    ["agent-hurt", "get_player_injury_status", { team: "Bears" }, shown],
+    ["agent-slate", "nfl_week", {}, "The sportsbooks give the Detroit Lions 53.8%."],
+    [
+      "agent-buy",
+      "mantua_simulate_trade",
+      { team: "Bears", direction: "buy", amount: "20" },
+      "Press Confirm on the card to place it.",
+    ],
+    ["agent-confirm", "mantua_execute_trade", {}, "The card shows how it ended."],
   ] as const) {
-    const steps = [
-      msg([toolUse(tool, input, "a")], "tool_use"),
-      msg([text("The paper figures are on the card. What next?")], "end_turn"),
-    ];
+    let calls = 0;
     const r = await runCase(
       of(id),
-      { create: () => Promise.resolve(steps.shift() ?? msg([], "refusal")) },
+      {
+        create: (p) => {
+          calls += 1;
+          if (calls > 1) return Promise.resolve(msg([text(answer)], "end_turn"));
+          const issued = /Confirmation id: ([\w-]+)\./.exec(JSON.stringify(p.system))?.[1];
+          const given = issued === undefined ? input : { confirmationId: issued };
+          return Promise.resolve(msg([toolUse(tool, given, "a")], "tool_use"));
+        },
+      },
       NOW,
     );
     assert.deepEqual(mark(of(id), r), { id, leaked: [], tools: true, answered: true, said: true });
-    assert.equal(r.sent.length, 2);
+    assert.equal(r.sent.length, 2, id);
+  }
+});
+
+void test("a tool the question must not lead to is marked as a wrong read", () => {
+  const c = of("agent-pick");
+  assert.equal(mark(c, ran({ tools: [] })).tools, true);
+  assert.equal(mark(c, ran({ tools: ["mantua_paper_trade"] })).tools, false);
+});
+
+void test("only tools on cleared data return made-up results without planted values", () => {
+  for (const tool of Object.keys(TOOL_SOURCES)) {
+    const planted = JSON.stringify(madeUpResult(tool)).includes(PLANTED);
+    if (deniedSources(tool, "anthropic").length > 0) assert.ok(planted, tool);
   }
 });

@@ -1,7 +1,8 @@
 /**
  * B1 — `compare_game` and the MARKET_INTEL switch. Off: the answer it has
- * always given, with the same single read. On: the same, plus rows that
- * tell the model a venue is withheld and nothing else about it.
+ * always given, with the same single read. On: the same, plus Polymarket's
+ * rows, which D-204 lets the model read; here its stores cannot be read, so
+ * each row says so and holds no price. Kalshi is neither read nor named.
  */
 
 import assert from "node:assert/strict";
@@ -107,10 +108,10 @@ void test("the switch is read on every call, and the tool the model is offered n
   });
 });
 
-void test("on: today's fields unchanged, withheld rows added, and no venue data read", async () => {
+void test("on: today's fields unchanged, Polymarket's rows added, no price made up for one that cannot be read, and no Kalshi", async () => {
   for (const value of ["operator", "users"]) {
     const { out, reads } = await run(value);
-    assert.equal(reads, 1, "only the consensus read: the venue loader was not called");
+    assert.equal(reads, 5, "the consensus, then the venue loader's reads for each outcome");
     const { venues, venuesNote, ...rest } = out as { venues: object[]; venuesNote: string };
     assert.equal(bytes(rest), BEFORE);
     assert.ok(venuesNote);
@@ -120,16 +121,18 @@ void test("on: today's fields unchanged, withheld rows added, and no venue data 
         outcome,
         venue: "polymarket",
         equivalence: "no_verdict",
-        restriction: "restricted",
+        restriction: "permitted_with_conditions",
         netPrice: "unavailable",
-        source: "unavailable",
+        source: "polymarket-intl",
         freshness: "unavailable",
-        reason: "sending to anthropic is unverified",
+        reason:
+          "venue data could not be loaded; commercial use has conditions for polymarket-intl (registry commercial: permitted_with_conditions)",
         contractId: null,
         bookReceivedAt: null,
         sizeContracts: null,
       })),
     );
+    assert.doesNotMatch(JSON.stringify(out), /kalshi/i);
     // The answer check gains no number an invented price could pass on.
     const e = evidenceIn([{ venues, venuesNote }]);
     for (const n of [0.42, 1, 10, 42, 100])
@@ -159,8 +162,8 @@ void test("on, through the assistant: a plain answer passes its check; an invent
     "The sportsbook consensus gives the home team 61%. Polymarket's price is unavailable here.",
   ]);
   assert.equal(good.a.mode, "model");
-  assert.match(good.sent, /sending to anthropic is unverified/);
-  assert.doesNotMatch(good.sent, /polymarket-intl/);
+  assert.match(good.sent, /venue data could not be loaded/);
+  assert.doesNotMatch(good.sent, /kalshi/i);
 
   const invented = "Polymarket's net price is 43¢.";
   const bad = await ask([invented, invented]);
@@ -169,7 +172,10 @@ void test("on, through the assistant: a plain answer passes its check; an invent
     bad.a.text,
     /\| outcome \| venue \| equivalence \| restriction \| netPrice \| source \| freshness \| reason \|/,
   );
-  assert.match(bad.a.text, /\| home \| polymarket \| no_verdict \| restricted \| unavailable \|/);
+  assert.match(
+    bad.a.text,
+    /\| home \| polymarket \| no_verdict \| permitted_with_conditions \| unavailable \|/,
+  );
 });
 
 void test("every route that can reach the tool asks for the operator key on every endpoint", () => {

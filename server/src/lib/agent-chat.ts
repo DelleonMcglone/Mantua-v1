@@ -304,7 +304,7 @@ Conventions:
 
 // 039 — the sports-data tool suite reads the CANONICAL Mantua database
 // through this seam, never the provider per-request.
-const sportsToolsDb = makeSportsToolsDb(db);
+export const sportsToolsDb = makeSportsToolsDb(db);
 
 /** D-183 — every league with markets: the NFL and the schedule leagues. */
 const MARKET_LEAGUES: string[] = MARKET_READ_LEAGUES;
@@ -1192,7 +1192,8 @@ export function toolDefinitions(names: readonly string[]): Anthropic.Tool[] {
 /** SEC-013 — every Sports Agent tool, for the untrusted-boundary classification test. */
 export const AGENT_TOOL_NAMES: readonly string[] = RAW_TOOLS.map((t) => t.name);
 
-const TOOLS: Anthropic.Tool[] = RAW_TOOLS.map((t) =>
+/** The tools as a chat offers them: money-moving ones ask for a confirmation id. */
+export const TOOLS: Anthropic.Tool[] = RAW_TOOLS.map((t) =>
   MONEY_TOOLS.has(t.name) ? withConfirmationId(t) : t,
 );
 
@@ -1213,7 +1214,7 @@ const BALANCE_ABI = parseAbi(["function balanceOf(address account) view returns 
  * in which case the already-started promise simply runs in-process. Errors
  * are swallowed — the cron sweep is the backstop for anything cut short.
  */
-function deferBackground(work: Promise<unknown>): void {
+export function deferBackground(work: Promise<unknown>): void {
   const safe = work.catch((err: unknown) => {
     logger.warn({ err }, "deferred background work failed");
   });
@@ -1505,7 +1506,7 @@ function previewActionSummary(tool: string, args: Record<string, unknown>): stri
 }
 
 /** Execute one tool call. Throws are caught by the caller and surfaced as tool errors. */
-async function executeTool(
+export async function executeTool(
   privyUserId: string,
   userWalletAddress: string | undefined,
   name: string,
@@ -2622,7 +2623,7 @@ export async function ensureSession(
   return created[0].id;
 }
 
-async function persistMessage(row: {
+export async function persistMessage(row: {
   sessionId: string;
   role: "user" | "assistant";
   content: string;
@@ -2654,40 +2655,50 @@ export interface AgentLoopDeps {
   store?: ConfirmationStore;
 }
 
-export async function* runAgentChat(
-  params: {
-    privyUserId: string;
-    walletAddress?: string | undefined;
-    sessionId?: string | undefined;
-    message: string;
-    /** The user's selected chain (from the app's chain selector). */
-    chainId?: SupportedChainId | undefined;
-    /**
-     * Task 069 (V-009) — the message was transcribed from speech. A spoken
-     * turn never mints a confirmation and never executes autonomously.
-     */
-    spoken?: boolean | undefined;
-    /**
-     * SEC-011 — the preview whose Confirm button the user pressed. When
-     * present, a confirmation is minted only if it is still the pending
-     * preview; a stale card confirms nothing.
-     */
-    confirmPreviewId?: string | undefined;
-  },
+export interface AgentTurnParams {
+  privyUserId: string;
+  walletAddress?: string | undefined;
+  sessionId?: string | undefined;
+  message: string;
+  /** The user's selected chain (from the app's chain selector). */
+  chainId?: SupportedChainId | undefined;
+  /**
+   * Task 069 (V-009) — the message was transcribed from speech. A spoken
+   * turn never mints a confirmation and never executes autonomously.
+   */
+  spoken?: boolean | undefined;
+  /**
+   * SEC-011 — the preview whose Confirm button the user pressed. When
+   * present, a confirmation is minted only if it is still the pending
+   * preview; a stale card confirms nothing.
+   */
+  confirmPreviewId?: string | undefined;
+}
+
+type AgentWallet = Awaited<ReturnType<typeof getOrCreateAgentWallet>>;
+
+/** A turn that may run, or the sentence that says why it may not. */
+export type OpenedTurn =
+  | { ok: true; sessionId: string; mode: AgentMode; agentWallet: AgentWallet; turn: TurnContext }
+  | { ok: false; sessionId?: string; error: string };
+
+/**
+ * Everything a turn needs before a model is asked: the wallet, the session,
+ * the user's policy, and the confirmation their own message gives. Both
+ * loops (this file's and `sports-agent/run.ts`) start here.
+ */
+export async function openAgentTurn(
+  params: AgentTurnParams,
   deps: AgentLoopDeps = {},
-): AsyncGenerator<AgentChatEvent> {
+): Promise<OpenedTurn> {
   const { privyUserId, walletAddress, message } = params;
   const chainId = params.chainId ?? ARC_CHAIN_ID;
-  const client = (deps.client ?? getAnthropic)();
-  const execute = deps.execute ?? executeTool;
-  const audit = deps.audit ?? auditChatToolCall;
-  const persist = deps.persist ?? persistMessage;
   const store = deps.store ?? confirmationStore;
 
   // Ensure the agent wallet exists ON THE ACTIVE CHAIN so swap/send have
   // something to act on (the wallet is provisioned on first use). Kept for
   // the audit rows below — chat-driven actions are logged against it.
-  let agentWallet: Awaited<ReturnType<typeof getOrCreateAgentWallet>>;
+  let agentWallet: AgentWallet;
   try {
     agentWallet = await (deps.ensureWallet ?? getOrCreateAgentWallet)(
       privyUserId,
@@ -2697,14 +2708,12 @@ export async function* runAgentChat(
   } catch (err) {
     const { message: userMessage, reason } = describeWalletProvisionError(err);
     logger.error({ err, reason, chainId }, "agent chat: wallet provisioning failed");
-    yield { type: "error", message: userMessage };
-    return;
+    return { ok: false, error: userMessage };
   }
 
   const userDbId = await (deps.resolveUser ?? resolveUserId)(privyUserId);
   if (!userDbId) {
-    yield { type: "error", message: "User record not found." };
-    return;
+    return { ok: false, error: "User record not found." };
   }
 
   // Resolve or create the conversation session.
@@ -2713,15 +2722,13 @@ export async function* runAgentChat(
     userDbId,
     message,
   );
-  yield { type: "session", sessionId };
 
   // Phase 8 — mode + this turn's confirmation state, computed BEFORE the
   // model runs from the user's own message. The model reads the outcome in
   // its system context and cannot change it.
   const mode = agentModeFromEnv();
   if (!modePolicy(mode).enabled) {
-    yield { type: "error", message: "The agent is disabled." };
-    return;
+    return { ok: false, sessionId, error: "The agent is disabled." };
   }
   const policy = await (deps.readPolicy ?? ((u: string) => readPolicy(db, u)))(userDbId);
   const turn = await buildTurnContext(store, {
@@ -2741,6 +2748,27 @@ export async function* runAgentChat(
   if (turn.pendingPreview && !turn.spoken && messageNegatesAction(message)) {
     deferBackground(rejectPendingProposals(db, sessionId));
   }
+  return { ok: true, sessionId, mode, agentWallet, turn };
+}
+
+export async function* runAgentChat(
+  params: AgentTurnParams,
+  deps: AgentLoopDeps = {},
+): AsyncGenerator<AgentChatEvent> {
+  const { privyUserId, walletAddress, message } = params;
+  const chainId = params.chainId ?? ARC_CHAIN_ID;
+  const client = (deps.client ?? getAnthropic)();
+  const execute = deps.execute ?? executeTool;
+  const audit = deps.audit ?? auditChatToolCall;
+  const persist = deps.persist ?? persistMessage;
+
+  const opened = await openAgentTurn(params, deps);
+  if (opened.sessionId !== undefined) yield { type: "session", sessionId: opened.sessionId };
+  if (!opened.ok) {
+    yield { type: "error", message: opened.error };
+    return;
+  }
+  const { sessionId, mode, agentWallet, turn } = opened;
 
   const history = await (deps.loadHistory ?? loadHistory)(sessionId);
   await persist({ sessionId, role: "user", content: message });

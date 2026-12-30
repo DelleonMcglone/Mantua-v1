@@ -154,11 +154,11 @@ export const DATA_SOURCES: readonly DataSource[] = [
     attribution: null,
     commercial: "permitted",
     status: "in_use",
-    uses: ["ingest_store", "model_training"],
+    uses: ["ingest_store", "display", "model_training"],
     cost: "paid_existing",
-    ownerDecision: ["D-152"],
+    ownerDecision: ["D-152", "D-204"],
     notes:
-      "Historical and hourly NFL moneylines, US and eu regions; the terms permit indefinite storage and training (D-152). Redistribution and transfer are not recorded. Other leagues need more credits (OD-3).",
+      "Historical and hourly NFL moneylines, US and eu regions; the terms permit indefinite storage and training (D-152). Showing it in the app and derived values are allowed by the terms (D-204); resale as a feed is not. Transfer is not recorded. Other leagues need more credits (OD-3).",
   },
   {
     id: "nflverse",
@@ -172,13 +172,13 @@ export const DATA_SOURCES: readonly DataSource[] = [
       how: "GitHub licence of nflverse/nflverse-data (CC-BY-4.0); per-dataset exceptions such as FTN charting not reviewed",
     },
     attribution: "Data from nflverse (nflverse.com), licensed under CC BY 4.0.",
-    commercial: "unverified",
+    commercial: "permitted_with_conditions",
     status: "in_use",
-    uses: ["ingest_store", "model_training"],
+    uses: ["ingest_store", "display", "model_training"],
     cost: "free",
-    ownerDecision: ["D-129", "D-152", "OD-1"],
+    ownerDecision: ["D-129", "D-152", "OD-1", "D-204"],
     notes:
-      "Schedule spine, closing lines and every NFL model's inputs. D-129 recorded the licence as unverified (internal evaluation only until the owner confirms); the repository licence is CC BY 4.0 as of 2026-12-15. Commercial stays unverified until the owner confirms and the per-file exceptions are read.",
+      "Schedule spine, closing lines and every NFL model's inputs. D-129 recorded the licence as unverified (internal evaluation only until the owner confirms); the repository licence is CC BY 4.0 as of 2026-12-15. The owner confirmed commercial use (D-204), with the attribution shown. The per-file exceptions are not all read.",
   },
   {
     id: "sportradar-nfl",
@@ -226,11 +226,11 @@ export const DATA_SOURCES: readonly DataSource[] = [
     attribution: null,
     commercial: "permitted_with_conditions",
     status: "in_use",
-    uses: ["display"],
+    uses: ["ingest_store", "display"],
     cost: "free",
-    ownerDecision: ["D-139", "D-164", "D-166", "D-182"],
+    ownerDecision: ["D-139", "D-164", "D-166", "D-182", "D-204"],
     notes:
-      "Prices in chat, the Compare page and paper fills. Recorded books (venue_*) are switched off behind VENUE_DATA_ENABLED; storing is the owner's switch, so ingest_store is not listed here.",
+      "Prices in chat, the Compare page and paper fills. Recorded books (venue_*) are switched off behind VENUE_DATA_ENABLED; storing was authorized with the rest of the source (D-204).",
   },
   {
     id: "kalshi",

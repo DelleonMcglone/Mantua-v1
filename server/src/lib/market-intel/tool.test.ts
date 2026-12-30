@@ -152,8 +152,21 @@ void test("a loader that returns a restricted venue anyway is not trusted with i
   assert.doesNotMatch(JSON.stringify(o), /0\.44\b/);
 });
 
-void test("when a model provider is named, no venue is usable today and the loader is not called", async () => {
+void test("for the approved model provider Polymarket is loaded and priced, Kalshi is denied and never asked for", async () => {
   const { d, asked } = deps(BOTH, { inferenceDestination: "anthropic" }, null);
+  const o = await runComparison(INPUT, d, NOW);
+  assert.deepEqual(asked, [["polymarket"]]);
+  assert.equal(rowOf(o, "polymarket").status, "ok");
+  const k = rowOf(o, "kalshi");
+  assert.deepEqual([k.status, k.quote, k.contractId], ["restricted", null, null]);
+  assert.match(k.reasons.join("; "), /sending to anthropic is prohibited/);
+  assert.doesNotMatch(JSON.stringify(o), /0\.44\b/);
+  assert.equal(o.comparison.best, null);
+  assert.equal(o.comparison.status, "not_comparable");
+});
+
+void test("when any other model provider is named, no venue is usable and the loader is not called", async () => {
+  const { d, asked } = deps(BOTH, { inferenceDestination: "another-provider" }, null);
   const o = await runComparison(INPUT, d, NOW);
   assert.deepEqual(asked, []);
   assert.deepEqual(
@@ -248,9 +261,9 @@ void test("an unknown game, or no usable venue, is not comparable", async () => 
 });
 
 void test("the tool is declared as the assistant's tools are, and is read-only", async () => {
-  const { d } = deps(BOTH);
+  const { d, asked } = deps(BOTH);
   // Changed for verifier residual R4: the tool takes no rights reader, so it runs
-  // under the registries as they stand (D-191: nothing is authorized for a provider).
+  // under the registries as they stand (D-204: Polymarket is authorized for the provider).
   const tool = comparisonTool(wiring(d));
   assert.equal(tool.name, COMPARISON_TOOL_NAME);
   assert.equal(tool.kind, "read");
@@ -273,9 +286,13 @@ void test("the tool is declared as the assistant's tools are, and is read-only",
   assert.equal(out.side, "buy");
   assert.equal(out.comparison.best, null);
   assert.deepEqual(
-    books(out).map((r) => r.status),
-    ["restricted", "restricted"],
+    books(out).map((r) => [r.venue, r.status]),
+    [
+      ["polymarket", "ok"],
+      ["kalshi", "restricted"],
+    ],
   );
+  assert.deepEqual(asked, [["polymarket"]]);
 });
 
 void test("the input schema is strict", () => {
@@ -311,7 +328,7 @@ const loading = (
 
 void test("MI-1: a reference price goes through the same rights check as a venue, default deny", async () => {
   // The registries as they stand: Kalshi is restricted, so its last trade must not appear;
-  // a sportsbook consensus has no display right; a reference with no registry id is denied.
+  // ESPN has no verified commercial right; a reference with no registry id is denied.
   const real = await runComparison(
     INPUT,
     {
@@ -321,7 +338,7 @@ void test("MI-1: a reference price goes through the same rights check as a venue
         [contract("polymarket", "a")],
         [
           ref({ source: "last trade on kalshi", sourceId: "kalshi" }),
-          ref({ source: "sportsbook consensus", sourceId: "the-odds-api" }),
+          ref({ source: "espn odds", sourceId: "espn-site-api" }),
           ref({ source: "unnamed", sourceId: null }),
           ref({ source: "unnamed", sourceId: undefined as unknown as null }),
           ref({ source: "nobody registered this", sourceId: "no-such-source" }),
@@ -344,7 +361,7 @@ void test("MI-1: a reference price goes through the same rights check as a venue
   assert.match(refs(real)[0]?.reasons.join("; ") ?? "", /commercial use is prohibited/);
   assert.match(refs(real)[2]?.reasons.join("; ") ?? "", /no data-source registry id/);
   // a source that may not be shown is not named in the reasons either
-  assert.doesNotMatch(JSON.stringify(real), /the-odds-api/);
+  assert.doesNotMatch(JSON.stringify(real), /espn/);
   for (const r of [...refs(real), rowOf(real, "kalshi")])
     assert.doesNotMatch(r.reasons.join("; "), /kalshi/i);
   assert.doesNotMatch(JSON.stringify(real), /4444/);
@@ -406,9 +423,9 @@ void test("MI-2: the tool cannot be built without the model provider, and never 
     { ...d, inferenceDestination: "  " },
   ])
     assert.throws(() => comparisonTool(untyped(bad)), /inferenceDestination .* is required/);
-  // Built as it must be, under the registries as they stand (D-191: no venue is
-  // authorized for a model provider): nothing is loaded and no price is returned.
-  const tool = comparisonTool(wiring(d));
+  // Built as it must be, for a provider the registries do not list: nothing is
+  // loaded and no price is returned.
+  const tool = comparisonTool(wiring(d, "another-provider"));
   const out = (await tool.run(
     comparisonInput.parse({ gameId: INPUT.gameId, outcome: "home", sizeContracts: 5 }),
     { now: NOW } as ToolContext,
@@ -421,7 +438,10 @@ void test("MI-2: the tool cannot be built without the model provider, and never 
       ["restricted", null],
     ],
   );
-  assert.match(rowOf(out, "polymarket").reasons.join("; "), /sending to anthropic is unverified/);
+  assert.match(
+    rowOf(out, "polymarket").reasons.join("; "),
+    /sending to another-provider is unverified/,
+  );
   assert.equal(out.comparison.best, null);
   assert.doesNotMatch(JSON.stringify(out), /0\.4[0-9]/);
 
@@ -661,7 +681,11 @@ void test("MI-13: a failing loader and an as_of that is not a time give a not-co
 
 void test("R3: the tool reads its deps once; changing them afterwards cannot turn the provider check off", async () => {
   const { d, asked } = deps(BOTH, {}, null);
-  const w: { -readonly [K in keyof ReturnType<typeof wiring>]: unknown } = wiring(d);
+  const w: { -readonly [K in keyof ReturnType<typeof wiring>]: unknown } = wiring(
+    // not on the registries' list, so the check denies every venue
+    d,
+    "another-provider",
+  );
   const tool = comparisonTool(w as ReturnType<typeof wiring>);
   const runIt = async () =>
     (await tool.run(
@@ -683,7 +707,10 @@ void test("R3: the tool reads its deps once; changing them afterwards cannot tur
       ["kalshi", "restricted", null],
     ],
   );
-  assert.match(rowOf(out, "polymarket").reasons.join("; "), /sending to anthropic is unverified/);
+  assert.match(
+    rowOf(out, "polymarket").reasons.join("; "),
+    /sending to another-provider is unverified/,
+  );
   // a getter that answers a provider at build time and null afterwards
   let reads = 0;
   const sly = {
@@ -691,7 +718,7 @@ void test("R3: the tool reads its deps once; changing them afterwards cannot tur
     load: d.load,
     get inferenceDestination() {
       reads += 1;
-      return reads === 1 ? "anthropic" : (null as unknown as string);
+      return reads === 1 ? "another-provider" : (null as unknown as string);
     },
   };
   const tool2 = comparisonTool(sly);
