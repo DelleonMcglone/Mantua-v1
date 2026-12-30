@@ -249,3 +249,16 @@ void test("a reader who leaves does not leave the loop hanging", async () => {
   await gen.next();
   await gen.return(undefined);
 });
+
+void test("the NFL reads are given whole and can be quoted; a figure they do not hold cannot", async () => {
+  const research = () => Promise.resolve({ team: "Chicago Bears", record: "10-6", win: "58.4%" });
+  const fine = say("The Chicago Bears are 10-6 and the sportsbooks give them 58.4%.");
+  const r = await ask([use("nfl_research", { team: "Bears" }), fine], { research });
+  assert.match(r.body, /10-6/);
+  assert.match(r.answer, /58\.4%/);
+  assert.deepEqual(r.withheld, [[]]);
+  assert.equal(r.events[1]?.["display"], "card");
+  const wrong = say("The Chicago Bears are 11-5.");
+  const bad = await ask([use("nfl_research", { team: "Bears" }), wrong, wrong], { research });
+  assert.equal(bad.answer, CARDS_ONLY);
+});

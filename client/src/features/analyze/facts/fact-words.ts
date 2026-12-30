@@ -5,7 +5,7 @@
  * the names of tools and tables, and those are left out. Pure.
  */
 import { plainProse } from "../../agent/plain-prose.ts";
-import { bps, count, iso, rec, str, type Rec } from "../../visualizations/guards.ts";
+import { bps, count, iso, num, rec, str, type Rec } from "../../visualizations/guards.ts";
 import { pct } from "../../visualizations/viz-format.ts";
 
 const ET = "America/New_York";
@@ -151,3 +151,50 @@ export function gameLine(v: unknown): string | null {
     .filter((x) => x !== null)
     .join(", ");
 }
+
+/** "$1,250.00", or "−$3.20" below zero; null when the value is not a number. */
+export function dollars(v: unknown, digits = 2): string | null {
+  const n = num(v);
+  if (n === null) return null;
+  const amount = Math.abs(n).toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `${n < 0 && Number(Math.abs(n).toFixed(digits)) > 0 ? "−" : ""}$${amount}`;
+}
+
+const EXACT = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 20,
+});
+/** A dollar amount to its last digit, for what is about to be confirmed: "$10.123456". */
+export function exactDollars(v: unknown): string | null {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : num(v);
+  return n === null || !Number.isFinite(n) || n < 0 ? null : `$${EXACT.format(n)}`;
+}
+/** Millionths, as the results count money and contracts, to the last digit: "31250000" → "31.25". */
+export function exactUnits(raw: unknown): string | null {
+  const s = str(raw);
+  if (s === null || !/^\d{1,30}$/.test(s)) return null;
+  const part = s.padStart(7, "0");
+  const whole = BigInt(part.slice(0, -6)).toLocaleString("en-US");
+  return `${whole}.${part.slice(-6).replace(/0{1,4}$/, "")}`;
+}
+
+/** A profit or loss with its sign: "+$3.20", "−$3.20"; null when the value is not a number. */
+export function profit(v: unknown): string | null {
+  const said = dollars(v);
+  return said === null || said.startsWith("−") ? said : `+${said}`;
+}
+
+/** A server's reason as a sentence: "stake is above the limit" → "Stake is above the limit." */
+export function sentence(v: unknown): string | null {
+  const s = text(v);
+  if (s === null) return null;
+  const first = s.charAt(0).toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+}
+
+/** A number of contracts, two decimals at most. */
+export const contracts = (v: unknown): string | null =>
+  num(v)?.toLocaleString("en-US", { maximumFractionDigits: 2 }) ?? null;

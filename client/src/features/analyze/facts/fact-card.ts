@@ -5,6 +5,7 @@
  * result; FactCardView draws it. Every value is text. Pure.
  */
 import { rec, type Rec } from "../../visualizations/guards.ts";
+import type { KnownNames } from "./known-names.ts";
 
 /** Stands for a value the data does not carry. */
 export const DASH = "–";
@@ -36,11 +37,19 @@ export interface FactCard {
   facts: readonly string[];
   tables: readonly FactTable[];
   notes: readonly string[];
+  /** The Sports Agent only: the preview the reader may confirm from this card. */
+  confirm?: { label: string; previewId: string };
+  /** The Sports Agent only: the transaction this result was sent in. */
+  tx?: { hash: string; explorerUrl: string | null };
 }
 
 export interface FactContext {
   /** Whether this step's own chart is drawn above the card. */
   charted: boolean;
+  /** Games and markets that earlier results of the conversation named. */
+  names?: KnownNames;
+  /** What the tool was asked for. */
+  args?: Rec;
 }
 
 /**

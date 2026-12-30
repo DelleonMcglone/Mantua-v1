@@ -92,13 +92,13 @@ void describe(
       assert.deepEqual(
         (await lines()).map((l) => l.happened[0]).sort(),
         ["2026_12_NYJ_MIA", "2026_12_NYJ_NE"].map(
-          (g) => `decision ${decision.id}, game ${g}: every venue row was restricted`,
+          (g) => `decision ${decision.id}, game ${g}: venue rows were read`,
         ),
       );
       await wipe();
     });
 
-    void it("on: one per conversation and game, which says that every row was withheld", async () => {
+    void it("on: one per conversation and game, which says that rows were read", async () => {
       settings.MARKET_INTEL = "operator";
       await ask("C-1");
       for (let k = 0; k < 200 && (await lines()).length < 1; k += 1)
@@ -112,8 +112,8 @@ void describe(
         [line.priority, line.happened, line.mantuaDid, line.link],
         [
           "low",
-          [`conversation C-1, game ${GAME}: every venue row was restricted`],
-          ["withheld prices, sources and match verdicts"],
+          [`conversation C-1, game ${GAME}: venue rows were read`],
+          ["read the rows whose source is cleared and withheld any that is restricted"],
           "/ops/events?about=venue-comparison",
         ],
       );

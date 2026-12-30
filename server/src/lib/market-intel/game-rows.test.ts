@@ -1,7 +1,8 @@
 /**
  * B1 — one game's venue rows. No provider: the registries as they stand let
- * stored Polymarket prices be displayed, so the figures are checked here. A
- * provider named: every row is withheld and the loader is never called.
+ * stored Polymarket prices be displayed, so the figures are checked here. The
+ * approved provider is given the same rows (D-204); for any other every row is
+ * withheld and the loader is never called.
  * Synthetic contracts and books only.
  */
 
@@ -250,8 +251,25 @@ void test("a reference price is never a venue row, and an outcome without a cont
   assert.match(away[0].reason ?? "", /no contract for this outcome on the venue/);
 });
 
-void test("any model destination: every row is withheld and the loader is never called", async () => {
-  for (const destination of ["anthropic", "another-provider", ""]) {
+void test("the approved model destination: Polymarket's rows are given, and Kalshi is not asked for or shown", async () => {
+  const { load, asked } = loader([loaded("a"), loaded("K-1", {}, undefined, "kalshi")]);
+  const out = await gameVenueRows(GAME, "anthropic", load, NOW);
+  assert.deepEqual(asked, [
+    { outcome: "home", venues: ["polymarket"] },
+    { outcome: "away", venues: ["polymarket"] },
+  ]);
+  assert.deepEqual(
+    out.venues.map((r) => [r.outcome, r.venue, r.netPrice, r.source]),
+    [
+      ["home", "polymarket", 0.43218, "polymarket-intl"],
+      ["away", "polymarket", UNAVAILABLE, "polymarket-intl"],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(out), /kalshi|K-1/i);
+});
+
+void test("any other model destination: every row is withheld and the loader is never called", async () => {
+  for (const destination of ["another-provider", ""]) {
     const { load, asked } = loader([loaded("a")]);
     const out = await gameVenueRows(GAME, destination, load, NOW);
     assert.deepEqual(asked, [], destination);

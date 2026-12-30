@@ -65,45 +65,72 @@ export interface RegisteredUse {
   evidence: string | null;
 }
 
+/** The founder authorized every source for every research use; a provider's own terms still bind. */
+const D204 = "D-204 (founder, 2026-12-29)";
 const D191_1 =
   "D-191 item 1: only data with verified third-party processing rights may be sent; none verified";
 const D191_2 = "D-191 item 2: registered without permission; rights to be verified";
 
-const inference = (source: string, where: string, permission: Permission): RegisteredUse => ({
+const inference = (
+  source: string,
+  where: string,
+  permission: Permission,
+  evidence: string = D191_1,
+): RegisteredUse => ({
   source,
   category: "external_inference",
   destination: "anthropic",
   permission,
   existing: true,
   where,
-  evidence: D191_1,
+  evidence,
 });
 
 /**
  * Uses that run (or ran) without a `registry.ts` entry, recorded as found
- * by the gap analysis (section 2.1) and D-191. One is authorized, on a read
- * licence: the National Weather Service forecast for external inference.
+ * by the gap analysis (section 2.1) and D-191, and as decided in D-204.
+ * D-204 ended every suspension that waited only on the founder. What stays
+ * closed is closed by a provider's own terms, read 2026-12-29, and the
+ * evidence names the clause; written consent from that provider changes it.
  */
 export const RECORDED_USES: readonly RegisteredUse[] = [
-  // ── External AI inference (D-191 item 1) ──────────────────────────────
+  // ── External AI inference (D-191 item 1, D-204) ───────────────────────
   inference(
     "espn-site-api",
     "chat tools (agent-chat.ts, research-chat.ts), research agents, analytics assistant",
-    "suspended",
+    "prohibited",
+    "Disney Terms of Use, licence grant (English edition, disneytermsofuse.com): no right to use a Disney product, ESPN included, for prompting, testing or benchmarking an AI tool. A second clause bars automated extraction. D-204 keeps explicit provider restrictions.",
   ),
-  inference("sportradar-nfl", "research agents (lib/research/fetch.ts), chat tools", "suspended"),
-  inference("nflverse", "research agents and chat tools (team and player stats)", "suspended"),
+  inference(
+    "sportradar-nfl",
+    "research agents (lib/research/fetch.ts), chat tools",
+    "prohibited",
+    "Sportradar Master Terms §2.1 (https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions): the licence is for display on the properties in the order form, and data or outputs may not be used for a prediction market without Sportradar's prior written consent. No such consent and no executed order form is on file (review of 2026-12-23). Either one can change this.",
+  ),
+  inference(
+    "nflverse",
+    "research agents and chat tools (team and player stats)",
+    "authorized",
+    `${D204}. Repository licence CC BY 4.0: sharing and adapting allowed, commercially too, with attribution. The licence covers nflverse's compilation; the open questions about its upstream owners are the founder's accepted risk (nflverse-licence-verification.md). Snap counts (from Pro Football Reference, whose terms bar AI use) are not sent.`,
+  ),
   inference(
     "the-odds-api",
     "chat and assistant tools that quote the sportsbook line",
-    "unverified",
+    "authorized",
+    `${D204}. Terms, Restrictions section (https://the-odds-api.com/terms-and-conditions.html): use in analytical tools and user-facing applications, derived values and model training allowed. Not allowed: resale as a data feed.`,
   ),
   inference(
     "polymarket-intl",
     "chat price comparisons, analytics assistant (venue books)",
-    "unverified",
+    "authorized",
+    `${D204}. The terms have no clause on AI (docs/audits/2026-11-05-polymarket-terms-reading.md, read again 2026-12-29). §4.2 closes the data to capital markets firms and data distributors without written agreement; that Mantua is neither is the founder's reading.`,
   ),
-  inference("kalshi", "chat price comparisons", "unverified"),
+  inference(
+    "kalshi",
+    "chat price comparisons",
+    "prohibited",
+    "Kalshi Data Terms of Use §II bars any use of its data with AI that generates output. Developer Agreement v1.1 §§3 and 3.1 limits the API to the member's own trading and bars sharing its data with third parties without written authorization.",
+  ),
   // The licence was read, which is the other ground the rules above accept. It
   // clears the forecast alone: beside any other source, the result is still withheld.
   {
@@ -122,11 +149,12 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
   {
     source: "espn-site-api",
     category: "model_training",
-    permission: "suspended",
+    permission: "prohibited",
     existing: true,
     where:
       "lib/forecast/schedule-elo (per-league Elo from stored ESPN finals), lib/forecast/team-strength/shadow-elo.ts",
-    evidence: "D-191 item 2: unverified ESPN model training is suspended",
+    evidence:
+      "Disney Terms of Use, licence grant: no right to use a Disney product for training or testing a machine learning model. Suspended by D-191 item 2; D-204 keeps explicit provider restrictions.",
   },
 
   // ── Settlement ────────────────────────────────────────────────────────
@@ -151,10 +179,10 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
   {
     source: "polymarket-intl",
     category: "simulation",
-    permission: "unverified",
+    permission: "authorized",
     existing: true,
     where: "lib/paper (paper fills priced from venue quotes, D-182), lib/paper-sim",
-    evidence: "D-182 allowed the behaviour; venue terms not verified. " + D191_2,
+    evidence: `D-182 allowed the behaviour; ${D204} authorized the use. The terms do not bar it.`,
   },
   {
     source: "kalshi",
@@ -167,10 +195,10 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
   {
     source: "polymarket-intl",
     category: "ingest_store",
-    permission: "unverified",
+    permission: "authorized",
     existing: true,
     where: "venue_observations, venue_* (lib/venue-data/store.ts), behind VENUE_DATA_ENABLED",
-    evidence: "D-164 made it operator-only; storage terms not verified. " + D191_2,
+    evidence: `D-164 made it operator-only; ${D204} authorized the use. The terms do not bar storage.`,
   },
 
   ...(["ingest_store", "evaluation"] as const).map(
@@ -185,18 +213,27 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
     }),
   ),
   // ── Evaluation ────────────────────────────────────────────────────────
-  ...["espn-site-api", "sportradar-nfl", "the-odds-api", "nflverse"].map(
-    (source): RegisteredUse => ({
+  // The assistant's question set stays quarantined, example by example (D-191 item 5).
+  ...(
+    [
+      [
+        "espn-site-api",
+        "prohibited",
+        "Disney Terms of Use, licence grant: no testing or benchmarking of an AI tool.",
+      ],
+      ["sportradar-nfl", "unverified", D191_2],
+      ["the-odds-api", "authorized", `${D204}. The terms allow analytics and derived values.`],
+      ["nflverse", "authorized", `${D204}. CC BY 4.0, with attribution.`],
+    ] as const
+  ).map(
+    ([source, permission, evidence]): RegisteredUse => ({
       source,
       category: "evaluation",
-      permission: "unverified",
+      permission,
       existing: true,
       where:
         "assistant eval set and research hand check (docs/strategy/data-model-ownership/eval/corpus.json, quarantined)",
-      evidence:
-        source === "nflverse"
-          ? "OD-1 is P0 (D-191 item 3); see docs/strategy/data-model-ownership/nflverse-licence-verification.md"
-          : D191_2,
+      evidence,
     }),
   ),
 ];

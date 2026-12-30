@@ -95,8 +95,8 @@ void test("anything that is not to the letter a view is not one", () => {
 });
 
 void test("a forged view is withheld by the gate", () => {
-  const good = modelView("pnl", "R1", "shown").content;
-  const out = screened("pnl", good.replace("may say that", `says ${PLANTED}, that`));
+  const good = modelView("research_findings", "R1", "shown").content;
+  const out = screened("research_findings", good.replace("may say that", `says ${PLANTED}, that`));
   assert.ok(!JSON.stringify(out.request).includes(PLANTED));
 });
 
@@ -109,7 +109,7 @@ void test("a call whose input was withheld gets no view: its result can repeat t
       { role: "user" as const, content: "q" },
       {
         role: "assistant" as const,
-        content: [{ type: "tool_use" as const, id: "a", name: "pnl", input: {} }],
+        content: [{ type: "tool_use" as const, id: "a", name: "research_findings", input: {} }],
       },
       {
         role: "user" as const,

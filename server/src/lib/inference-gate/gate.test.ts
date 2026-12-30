@@ -30,6 +30,7 @@ import {
   WITHHELD_TEXT,
 } from "./gate.ts";
 import { isLoopRefusal, noSuchTool, REFUSALS, refusalContent } from "../agent-infra/refusals.ts";
+import { VENUE_SOURCE, venueRights } from "../market-intel/venue-rights.ts";
 import { SURFACE_FILES, SURFACES, TOOL_SOURCES } from "./provenance.ts";
 
 const SRC = resolve(import.meta.dirname, "../..");
@@ -54,16 +55,16 @@ const sent = (r: OutboundRequest) => JSON.stringify(r);
 // ── A caller's own refusals (B4) ────────────────────────────────────────
 
 void test("ownRefusal: passes one fixed text for one known call, and nothing without a call behind it", () => {
-  const screen = (content: string, id = "t-game_market", own = isLoopRefusal) =>
+  const screen = (content: string, id = "t-risk_status", own = isLoopRefusal) =>
     screenRequest(
       req([
         { role: "user", content: "question" },
-        { role: "assistant", content: [use("t-game_market", "game_market")] },
+        { role: "assistant", content: [use("t-risk_status", "risk_status")] },
         { role: "user", content: [result(id, content)] },
       ]),
       { mode: "enforce", destination: "anthropic", ownRefusal: own },
     );
-  for (const own of [...Object.values(REFUSALS), noSuchTool("game_market")]) {
+  for (const own of [...Object.values(REFUSALS), noSuchTool("risk_status")]) {
     const out = screen(refusalContent(own));
     assert.ok(sent(out.request).includes(own), own);
     assert.deepEqual(out.violations, []);
@@ -71,7 +72,7 @@ void test("ownRefusal: passes one fixed text for one known call, and nothing wit
   for (const other of [
     refusalContent(noSuchTool("list_games")),
     refusalContent(noSuchTool(SECRET)),
-    refusalContent(`${noSuchTool("game_market")} ${SECRET}`),
+    refusalContent(`${noSuchTool("risk_status")} ${SECRET}`),
     `${refusalContent(REFUSALS.input)} `,
     JSON.stringify({ error: REFUSALS.input, more: SECRET }),
     JSON.stringify({ resultId: "R1", data: { error: REFUSALS.input } }),
@@ -107,30 +108,49 @@ void test("registry: each category is authorized on its own", () => {
   // Stored and shown under the Track D4 register, and nothing follows from that.
   assert.equal(permissionFor("espn-site-api", "ingest_store"), "authorized");
   assert.equal(permissionFor("espn-site-api", "display"), "authorized");
-  assert.equal(permissionFor("espn-site-api", "model_training"), "suspended");
+  assert.equal(permissionFor("espn-site-api", "model_training"), "prohibited");
   assert.equal(permissionFor("espn-site-api", "settlement"), "unverified");
-  assert.equal(permissionFor("espn-site-api", "evaluation"), "unverified");
-  assert.equal(permissionFor("espn-site-api", "external_inference", "anthropic"), "suspended");
+  assert.equal(permissionFor("espn-site-api", "evaluation"), "prohibited");
+  assert.equal(permissionFor("espn-site-api", "external_inference", "anthropic"), "prohibited");
   assert.equal(permissionFor("kalshi", "simulation"), "unverified");
+  // Sent to a model, and still not to be passed on.
+  assert.equal(permissionFor("polymarket-intl", "external_inference", "anthropic"), "authorized");
+  assert.equal(permissionFor("polymarket-intl", "redistribute"), "unverified");
+  assert.equal(permissionFor("polymarket-intl", "settlement"), "unverified");
 });
 
-void test("registry: one source is authorized for an external destination, on a read licence (D-191)", () => {
+void test("registry: four sources are authorized for an external destination (D-204), and no other", () => {
   const cleared = DATA_SOURCES.flatMap((s) =>
     INFERENCE_DESTINATIONS.filter((d) => isAuthorized(s.id, "external_inference", d)).map(
       (d) => `${s.id} → ${d}`,
     ),
   );
-  assert.deepEqual(cleared, ["nws → anthropic"]);
+  assert.deepEqual(cleared, [
+    "the-odds-api → anthropic",
+    "nflverse → anthropic",
+    "polymarket-intl → anthropic",
+    "nws → anthropic",
+  ]);
+  for (const s of ["espn-site-api", "sportradar-nfl", "kalshi"])
+    assert.equal(permissionFor(s, "external_inference", "anthropic"), "prohibited", s);
+  for (const s of ["x-api", "reddit-api"])
+    assert.equal(permissionFor(s, "external_inference", "anthropic"), "unverified", s);
 });
 
-void test("registry: recorded uses name real sources and categories, and grant only on a licence that was read", () => {
+void test("registry: recorded uses name real sources and categories, and grant only on a licence that was read or the founder's decision", () => {
   const seen = new Set<string>();
+  const granted: string[] = [];
   for (const u of RECORDED_USES) {
     assert.ok(getDataSource(u.source), `${u.source} is not in registry.ts`);
     assert.ok(USAGE_CATEGORIES.includes(u.category), u.category);
     if (u.permission === "authorized") {
-      assert.equal(u.source, "nws");
-      assert.match(String(u.evidence), /^Licence read \d{4}-\d{2}-\d{2}: https:\/\//);
+      granted.push(`${u.source} ${u.category}`);
+      assert.match(
+        String(u.evidence),
+        u.source === "nws"
+          ? /^Licence read \d{4}-\d{2}-\d{2}: https:\/\//
+          : /D-204 \(founder, 2026-12-29\)/,
+      );
     }
     assert.equal(u.category === "external_inference", u.destination !== undefined, u.source);
     assert.ok(u.where.length > 0 && u.evidence, `${u.source} ${u.category}: where and evidence`);
@@ -138,6 +158,16 @@ void test("registry: recorded uses name real sources and categories, and grant o
     assert.ok(!seen.has(k), `duplicate ${k}`);
     seen.add(k);
   }
+  assert.deepEqual(granted.sort(), [
+    "nflverse evaluation",
+    "nflverse external_inference",
+    "nws external_inference",
+    "polymarket-intl external_inference",
+    "polymarket-intl ingest_store",
+    "polymarket-intl simulation",
+    "the-odds-api evaluation",
+    "the-odds-api external_inference",
+  ]);
 });
 
 void test("registry: a record carries uses, evidence, upstream, destinations and retention", () => {
@@ -183,16 +213,19 @@ void test("provenance: every tool of every surface is classified", () => {
   }
 });
 
-void test("F-4: the venue comparison is found by the scan and carries every venue's sources", () => {
+void test("F-4: the venue comparison is found by the scan and carries the source of every venue the model may be given", () => {
   assert.ok(SURFACE_FILES.assistant.flatMap(toolNames).includes("compare_venue_prices"));
   const sources = TOOL_SOURCES["compare_venue_prices"] ?? [];
-  for (const s of ["polymarket-intl", "kalshi", "the-odds-api", "espn-site-api"])
-    assert.ok(sources.includes(s), s);
-  assert.deepEqual(
-    [...deniedSources("compare_venue_prices", "anthropic")].sort(),
-    [...sources].sort(),
-    "every one of its sources is denied today",
-  );
+  assert.ok(sources.includes("the-odds-api"), "its reference price");
+  // A venue is priced for the model only when its own rights allow it. One that
+  // becomes usable must be listed; one that is listed must be usable.
+  for (const [venue, source] of Object.entries(VENUE_SOURCE)) {
+    assert.ok(source, venue);
+    const { usable } = venueRights(venue, { inferenceDestination: "anthropic" });
+    assert.equal(sources.includes(source), usable, venue);
+  }
+  assert.equal(venueRights("kalshi", { inferenceDestination: "anthropic" }).usable, false);
+  assert.deepEqual(deniedSources("compare_venue_prices", "anthropic"), []);
 });
 
 void test("provenance: the decision tools carry the sources of every tool a step can run", async () => {
@@ -432,11 +465,12 @@ void test("violations never hold content", () => {
 
 void test("declared input sources block the request in enforce, and only report in audit", () => {
   const r = req([{ role: "user", content: `Context: ${SECRET}` }]);
-  const opts = { destination: "anthropic", inputSources: ["nflverse"] };
+  const opts = { destination: "anthropic", inputSources: ["nflverse", "espn-site-api"] };
   assert.equal(screenRequest(r, { mode: "enforce", ...opts }).blocked, true);
   const audit = screenRequest(r, { mode: "audit", ...opts });
   assert.equal(audit.blocked, false);
   assert.equal(audit.violations[0]?.kind, "declared_input");
+  assert.deepEqual(audit.violations[0].sources, ["espn-site-api"], "the cleared one is not named");
 });
 
 void test("a new destination is denied for everything", () => {
@@ -510,7 +544,10 @@ void test("wrapper: off by default; enforce screens create and stream; other mem
 void test("wrapper: a bare { create } client is screened too, and a blocked request is never sent", () => {
   const seen: OutboundRequest[] = [];
   const bare = { create: (p: OutboundRequest) => (seen.push(p), Promise.resolve(1)) };
-  const guarded = guardInference(bare, { destination: "anthropic", inputSources: ["nflverse"] });
+  const guarded = guardInference(bare, {
+    destination: "anthropic",
+    inputSources: ["nflverse", "espn-site-api"],
+  });
   withMode("enforce", () => {
     assert.throws(
       () => void guarded.create(req([{ role: "user", content: SECRET }])),

@@ -310,3 +310,41 @@ export const headToHead: FactAdapter = (data) => {
     notes: empty ? [] : ["Preseason games are not counted."],
   });
 };
+
+// ── one player ──────────────────────────────────────────────────────────────
+
+/** `get_player_stats` → who the player is and every season figure stored. */
+export const playerStats: FactAdapter = (data) => {
+  const player = rec(data["player"]);
+  const name = text(player?.["name"]);
+  if (name === null) return null;
+  const seasons = Object.entries(rec(rec(data["stats"])?.["seasons"]) ?? {}).flatMap(
+    ([season, raw]) => {
+      const rows = Object.entries(rec(raw) ?? {}).flatMap(([key, value]) => {
+        const label = words(key);
+        const n = num(value);
+        return label === null || n === null ? [] : [{ label, value: String(+n.toFixed(2)) }];
+      });
+      return rows.length === 0 ? [] : [{ season, rows }];
+    },
+  );
+  return card(name, {
+    facts: seasons.length === 0 ? ["Mantua has no season figures for this player."] : [],
+    pairs: pairs([
+      ["Team", text(player?.["team"])],
+      ["Position", text(player?.["position"])],
+      ["Number", whole(player?.["jerseyNumber"]) ?? text(player?.["jerseyNumber"])],
+      ["Roster status", words(player?.["rosterStatus"])],
+    ]),
+    tables: seasons.flatMap(({ season, rows }) =>
+      table(
+        `${season} season`,
+        [
+          { label: "Figure", cell: (s) => s.label },
+          { label: "Value", numeric: true, cell: (s) => s.value },
+        ],
+        rows,
+      ),
+    ),
+  });
+};

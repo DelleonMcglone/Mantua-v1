@@ -34,8 +34,8 @@
  * quiet market is rightly long before it was received.
  *
  * Used by the ops assistant's `compare_game` behind the owner's
- * switch (`game-rows.ts`), which does not call it while no source is cleared for
- * the model provider. No route or page uses it.
+ * switch (`game-rows.ts`), which asks it only for venues cleared for the
+ * model provider (D-204: Polymarket). No route or page uses it.
  */
 
 import { and, eq, inArray } from "drizzle-orm";

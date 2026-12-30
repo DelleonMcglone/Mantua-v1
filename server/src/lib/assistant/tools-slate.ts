@@ -9,12 +9,10 @@
  * carries one row per venue (B1, `market-intel/game-rows.ts`). Every caller
  * is behind the operator key (`tools-slate.test.ts`).
  *
- * Known limits of those rows. Today every one is withheld and the loader is
- * not called; these matter once a source is cleared for the model provider:
- *  - the rows then hold venue data, and must be wrapped as untrusted text
- *    (`external` is false for this tool);
- *  - the loader has no overall time limit;
- *  - a loader failure is shown as a row's reason and is not logged.
+ * Since D-204 the rows of a cleared venue hold its data, so the comparison is
+ * wrapped as untrusted text. Known limits: the loader has no time limit of its
+ * own (the shared loop ends a tool that takes too long), and a loader failure
+ * is shown as a row's reason and is not logged.
  */
 
 import { readFileSync } from "node:fs";
@@ -85,7 +83,7 @@ export const gameMarket: AssistantTool<{ gameId: string }> = {
   external: true,
   input: z.object({ gameId }).strict(),
   run: async ({ gameId: id }, { db, now }) => {
-    const m = await getMarket(db, id, now);
+    const m = await getMarket(db, id, now, ["polymarket"]);
     return {
       gameId: id,
       asOf: iso(now),
@@ -162,7 +160,7 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
   description:
     "Task 009's comparison of Mantua's models with the market for a game (stored explanation, with its date), and the latest market consensus.",
   kind: "read",
-  external: false,
+  external: true,
   input: z.object({ gameId }).strict(),
   run: async ({ gameId: id }, { db, now, conversationId, decisionId }) => {
     const doc = JSON.parse(readFileSync(SLATE_009, "utf8")) as {

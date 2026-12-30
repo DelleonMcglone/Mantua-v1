@@ -2,7 +2,9 @@
 
 Built 2026-12-19. **Not active in production**: the gate ships switched
 off, and switching it on is a separate, owner-approved step
-(`inference-gate-activation.md`).
+(`inference-gate-activation.md`). The shared loop (D-203, D-204) always
+runs behind the gate, whatever that switch says: this concerns the earlier
+loops only.
 
 ## What was built
 
@@ -26,8 +28,10 @@ off, and switching it on is a separate, owner-approved step
 - **Recording grants nothing.** The 19 uses that were running without an
   entry are recorded as `unverified` or `suspended`. A test fails if one
   is ever recorded as `authorized` there.
-- **Today no source is authorized for any external destination.** A test
-  holds this until a decision changes an entry.
+- **Authorized for `anthropic` since D-204 (2026-12-29):** The Odds API,
+  nflverse, Polymarket and the National Weather Service. ESPN, Kalshi and
+  Sportradar are `prohibited` on their own terms, with the clause in the
+  entry. A test holds the exact list until a decision changes an entry.
 - **Retention** is `unset` for every source (D-191 item 7).
 - `registry.ts` is unchanged. It stays the record of licences and of the
   four uses its gate has enforced since Track D4.

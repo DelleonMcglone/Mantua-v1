@@ -304,20 +304,45 @@ export function factorStateLabel(state: BriefFactor["state"]): string {
   return state === "confirmed" ? "confirmed" : state === "interpreted" ? "model" : "unverified";
 }
 
-/** The chip prompts, tied to the actual matchup. */
+/**
+ * One team of a game, as the chips name it. A chip is sent as the reader's
+ * own words, which an AI model reads, and which teams meet is a feed's: the
+ * server finds the game from one name. "A @ B" gives "the B game", "H v A"
+ * "the H game"; any other wording is kept as it is. Only for a chat whose
+ * results the model does not read.
+ */
+export function oneTeam(matchup: string): string {
+  const usual = matchup.split(/ @ | at /);
+  if (usual.length === 2) return `the ${usual[1].trim()} game`;
+  const threeWay = matchup.split(" v ");
+  return threeWay.length === 2 ? `the ${threeWay[0].trim()} game` : matchup;
+}
+
+/** The chip prompts, tied to the actual game. */
 export function analyzePrompt(matchup: string): string {
   return `Analyze ${matchup} in depth.`;
 }
 
-export function paperTradePrompt(team: string, matchup: string, usd = 25): string {
-  return `Paper trade $${String(usd)} on ${team} to win (${matchup}) and record your thesis. Do not execute any real trade.`;
+export function whatWouldChangePrompt(matchup: string): string {
+  return `What would change the read on ${matchup}?`;
+}
+
+/** A follow-up the server wrote, with a game in it named by one team. */
+export function followUpPrompt(text: string): string {
+  const m = /^Analyze (.+) in depth\.$/.exec(text);
+  return m === null ? text : analyzePrompt(oneTeam(m[1]));
+}
+
+/** @param matchup null leaves the game out: the text then names one team only */
+export function paperTradePrompt(team: string, matchup: string | null, usd = 25): string {
+  return `Paper trade $${String(usd)} on ${team} to win${matchup === null ? "" : ` (${matchup})`} and record your thesis. Do not execute any real trade.`;
 }
 
 /** One chip per side the user may paper trade: both sides when the brief
  *  lists them, else the single side an older stored brief suggested. */
 export function paperTradeChips(
   decision: Pick<MatchupBrief["decision"], "paperTrade" | "paperSides">,
-  matchup: string,
+  matchup: string | null,
 ): { label: string; text: string }[] {
   const sides =
     decision.paperSides && decision.paperSides.length > 0

@@ -43,7 +43,8 @@ suspended. This answers open question 2.
 `AGENT_INFRA=operator` the home chat and the operator assistant run on the
 shared loop, where the gate always enforces and withheld results are shown
 by the page instead. The rows of section 2 on those two surfaces describe
-`INFERENCE_GATE=enforce` on the earlier loops. The Sports Agent is unchanged.
+`INFERENCE_GATE=enforce` on the earlier loops. With `AGENT_INFRA_AGENT=1` (D-204) so
+does the Sports Agent.
 The assistant eval uses made-up data only and may be dispatched.
 
 ## 2. What enforce mode does to each surface

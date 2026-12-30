@@ -16,14 +16,16 @@
 
 import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
-import { db as liveDb, type DB } from "../../db/client.ts";
+import { db as liveDb } from "../../db/client.ts";
 import type { AgentChatEvent } from "../agent-chat.ts";
 import { getAnthropic } from "../agent-chat.ts";
+import { daysAsked, EventQueue, OWN_WORDS, recordWithheld } from "../agent-infra/chat-page.ts";
 import { createGatedModel } from "../agent-infra/gated-model.ts";
 import { type NeutralTool, runTurn } from "../agent-infra/tool-loop.ts";
 import type { UsageRecorder } from "../agent-infra/usage-recorder.ts";
 import { databaseUsageRecorder } from "../agent-infra/usage-store.ts";
-import { logWithheld, type WithheldTool, withheldSummary } from "../agent-infra/withholding.ts";
+import { type WithheldTool, withheldSummary } from "../agent-infra/withholding.ts";
+import { CLEARED_NFL_TOOLS } from "../cleared/nfl-read.ts";
 import { checkFaithfulness } from "../assistant/faithful.ts";
 import { assistantProvider, type StoppableClient } from "../assistant/model-provider.ts";
 import { problemHints } from "../assistant/problem-hints.ts";
@@ -31,14 +33,12 @@ import { ruleProblems } from "../assistant/rules.ts";
 import { WITHHELD_TEXT } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
 import { logger } from "../logger.ts";
-import { recordActivity } from "../ops-activity.ts";
 import {
   executeResearchTool,
   RESEARCH_TOOLS,
   type ResearchHistoryTurn,
   UNFINISHED_LOOKUP,
 } from "../research-chat.ts";
-import { KNOWN_TEAM_NAMES } from "../sports/nfl-team-words.ts";
 import { searchKnowledge } from "../support/knowledge.ts";
 import { homeClock, HOME_SYSTEM } from "./prompt.ts";
 import { stadiumWeather } from "./stadium-weather.ts";
@@ -62,62 +62,14 @@ export interface HomeChatDeps {
   usage?: UsageRecorder;
   executeTool?: (name: string, input: Record<string, unknown>) => Promise<unknown>;
   weather?: typeof stadiumWeather;
+  /** The NFL reads on cleared data. */
+  research?: (name: string, input: unknown, now: number) => Promise<unknown>;
   /** Keeps the evidence of what was withheld. */
   record?: (withheld: readonly WithheldTool[], now: number) => void;
   now?: () => number;
 }
 
 type ToolResultEvent = Extract<AgentChatEvent, { type: "tool_result" }> & { display?: "card" };
-
-/** The log line of the turn, and one line a day on /ops/events that the gate is at work here. */
-function recordWithheld(db: DB) {
-  return (withheld: readonly WithheldTool[], now: number): void => {
-    logWithheld("home_chat", withheld);
-    if (withheld.length === 0) return;
-    waitUntil(
-      recordActivity(
-        db,
-        {
-          about: "chat-withholding",
-          key: new Date(now).toISOString().slice(0, 10),
-          title: "The home chat runs on the agent infrastructure",
-          happened: ["a customer's question read data that is not cleared for an AI model"],
-          affects: ["nothing: the results were shown to the customer on the page"],
-          mantuaDid: [
-            "did not send those results to the model; each turn has a log line with its tools and sources",
-          ],
-        },
-        now,
-      ),
-    );
-  };
-}
-
-/** A push queue read as an async iterator: the loop runs while its events go out. */
-class Events {
-  private readonly items: AgentChatEvent[] = [];
-  private wake: (() => void) | null = null;
-  private ended = false;
-  push(e: AgentChatEvent): void {
-    this.items.push(e);
-    this.wake?.();
-  }
-  end(): void {
-    this.ended = true;
-    this.wake?.();
-  }
-  async *read(): AsyncGenerator<AgentChatEvent> {
-    for (;;) {
-      const next = this.items.shift();
-      if (next) yield next;
-      else if (this.ended) return;
-      else
-        await new Promise<void>((resolve) => {
-          this.wake = resolve;
-        });
-    }
-  }
-}
 
 const HELP = {
   name: "search_help",
@@ -130,7 +82,11 @@ const WEATHER = {
     "The National Weather Service forecast at an NFL team's home stadium from noon to 8 pm local time on one day, up to about six days ahead. Does not say whether a game is played.",
 };
 
-function toolsFor(deps: HomeChatDeps, now: () => number, events: Events): NeutralTool[] {
+function toolsFor(
+  deps: HomeChatDeps,
+  now: () => number,
+  events: EventQueue<AgentChatEvent>,
+): NeutralTool[] {
   const execute = deps.executeTool ?? executeResearchTool;
   const weather = deps.weather ?? stadiumWeather;
   const tool = (
@@ -167,7 +123,19 @@ function toolsFor(deps: HomeChatDeps, now: () => number, events: Events): Neutra
       }
     },
   });
+  const research =
+    deps.research ??
+    ((name: string, input: unknown, at: number) => {
+      const read = CLEARED_NFL_TOOLS.find((t) => t.name === name);
+      if (read === undefined) throw new Error(`no such read: ${name}`);
+      return read.run(liveDb, input, at);
+    });
   return [
+    ...CLEARED_NFL_TOOLS.map((t) =>
+      tool({ name: t.name, description: t.description }, t.input, (i) =>
+        research(t.name, i, now()),
+      ),
+    ),
     ...RESEARCH_TOOLS.map((t) =>
       tool(
         {
@@ -189,38 +157,13 @@ function toolsFor(deps: HomeChatDeps, now: () => number, events: Events): Neutra
   ];
 }
 
-const DAY_MS = 86_400_000;
-/** The days a read was asked for, when they are this week's or last week's: "last night" is a date the reader did not write. */
-const daysAsked = (input: unknown, now: number): string[] =>
-  Object.values(input !== null && typeof input === "object" ? input : {}).filter(
-    (v): v is string =>
-      typeof v === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(v) &&
-      Math.abs(Date.parse(v) - now) <= 8 * DAY_MS,
-  );
-
-/** Names Mantua itself uses, which no result has to hold. */
-const OWN_WORDS = [
-  ...KNOWN_TEAM_NAMES,
-  "Sports Agent",
-  "National Weather Service",
-  "US National Weather Service",
-  "Prediction Market",
-  "NFL",
-  "NBA",
-  "WNBA",
-  "MLB",
-  "NHL",
-  "MLS",
-];
-
 /** One question, streamed. The same events as `runResearchChat`. */
 export async function* runHomeChat(
   params: { message: string; history?: ResearchHistoryTurn[] },
   deps: HomeChatDeps = {},
 ): AsyncGenerator<AgentChatEvent> {
   const now = deps.now ?? Date.now;
-  const events = new Events();
+  const events = new EventQueue<AgentChatEvent>();
   const client: StoppableClient = deps.client ?? {
     create: (p, options) => getAnthropic().messages.create(p, options),
   };
@@ -292,7 +235,7 @@ export async function* runHomeChat(
         };
       },
     });
-    (deps.record ?? recordWithheld(liveDb))(withheldSummary(turn.viewed), now());
+    (deps.record ?? recordWithheld(liveDb, "home_chat"))(withheldSummary(turn.viewed), now());
     /** A result the reader has on the page: help has no card. */
     const shown = turn.trace.some((t) => !t.error && t.tool !== HELP.name);
     const read = turn.trace.some((t) => !t.error);

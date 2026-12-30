@@ -4346,4 +4346,34 @@ On a league's page, the button on a game row, and the offer for the game in view
 
 **Also changes with the switches off:** the questions the home chat offers under a chart name one team, and only one the reader named.
 
-**Open, for the founder and counsel:** written permission to send each of The Odds API, ESPN, Sportradar, nflverse, Polymarket and Kalshi data to a model provider. Until then the model cannot talk about those figures; the cards carry them.
+**Open, for the founder and counsel:** written permission to send each of The Odds API, ESPN, Sportradar, nflverse, Polymarket and Kalshi data to a model provider. Until then the model cannot talk about those figures; the cards carry them. _(Replaced by D-204.)_
+
+## D-204 — Data sources authorized by the founder; the Sports Agent moves to the shared loop (founder, 2026-12-29)
+
+**Decision.** The founder authorized every available source for ingestion, storage, display, AI inference and analysis, research, market and portfolio intelligence, agents and customer-facing analysis, superseding the suspensions of D-191 and D-203 that waited only on that authorization. The same directive keeps "explicit provider restrictions", security controls, provenance and API limits. A source is therefore closed to the model only where its provider's own terms say so. Terms were read on 2026-12-29.
+
+| Source                   | To an AI model | Basis                                                                                                                                                                       |
+| ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Odds API             | Yes            | Its terms allow storage, commercial display, derived values and analytical, user-facing apps; no resale of the raw feed                                                     |
+| nflverse                 | Yes, credited  | CC BY 4.0. Snap counts (Pro Football Reference) are not sent                                                                                                                |
+| Polymarket               | Yes            | No term on AI. Section 4.2 closes the data to capital market clients and data distributors without an agreement; the founder's reading is that Mantua is neither            |
+| National Weather Service | Yes            | Public domain                                                                                                                                                               |
+| Mantua's own data        | Yes            | Own                                                                                                                                                                         |
+| ESPN                     | No             | Disney Terms of Use, licence grant: no use of its products with an AI tool, prompting included                                                                              |
+| Kalshi                   | No             | Data Terms, section II: use with AI to generate output is prohibited. Developer Agreement, sections 3 and 3.1: API data is for the member's own trading                     |
+| Sportradar               | No             | Master Terms, section 2.1: display only, on the properties of an order form; not for a prediction market without prior written consent. No order form or consent is on file |
+| X, Reddit                | No             | Terms not verified; the integration is off                                                                                                                                  |
+
+A written permission from ESPN, Kalshi or Sportradar changes its row; nothing else is needed.
+
+**How restored data reaches the model.** Through reads whose sources are all cleared, so the gate passes the result whole and is not loosened: `nfl_research`, `nfl_week` and `nfl_table` (`lib/cleared/nfl-read.ts`), offered in all three assistants. The sources of the operator's tools were traced to their tables and corrected in `inference-gate/provenance.ts`: 17 that had been marked with every source hold only cleared ones. Results that hold ESPN, Sportradar or Kalshi data are still shown to the reader in full, as cards.
+
+**Holds only while no model signal is approved and sizing is `no_trades`:** the clearance of `assess_contract`, `slate_opportunities`, `size_position` and `attribution`, because an approved signal would bring in models built on other sources. A test fails when either changes.
+
+**What has no cleared source:** live scores, injuries, player statistics, and every league but the NFL. The model says where those are on the page and does not quote them.
+
+**The Sports Agent.** With `AGENT_INFRA_AGENT=1` it runs on the shared loop (`lib/sports-agent`) with the same tools, limits, confirmations, audit rows and stored sessions. The model names a team; the server finds the game, so no source's id is sent. A confirmed action is run with the arguments the user was shown, not with what the model writes. An earlier answer goes back to the model only when everything it was written from is cleared. Unsetting the switch gives the earlier loop back, which sends restricted data: a rollback for a fault, not a resting state.
+
+**Not changed:** live trading permissions, forecasting gates, risk controls, `INFERENCE_GATE` (unset, for the earlier loops only), support chat, and model training on ESPN data (its terms exclude it). `RESEARCH_AGENTS` stays off: its agents read ESPN and Sportradar.
+
+**For the founder and counsel.** The standard Kalshi and Sportradar terms also bear on showing and storing their data in Mantua, which was so before this entry. That is not changed here.

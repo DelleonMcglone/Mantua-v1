@@ -179,7 +179,7 @@ void test("rights: while a source is not cleared the tools read nothing and give
     const x = r as Record<string, unknown>;
     assert.deepEqual(Object.keys(x).sort(), ["account", "error", "note", "screen"]);
     assert.match(String(x["error"]), /not cleared for use by an AI model/);
-    // every source behind the figures is named in the entry, and each is denied today
+    // every source behind the figures is named in the entry; two are closed by their own terms (D-204)
     assert.deepEqual(sourcesOfTool(name), [
       "espn-site-api",
       "sportradar-nfl",
@@ -187,7 +187,7 @@ void test("rights: while a source is not cleared the tools read nothing and give
       "the-odds-api",
       "polymarket-intl",
     ]);
-    assert.deepEqual(deniedSources(name, "anthropic"), sourcesOfTool(name));
+    assert.deepEqual(deniedSources(name, "anthropic"), ["espn-site-api", "sportradar-nfl"]);
   }
   assert.equal(reads, 0);
 });

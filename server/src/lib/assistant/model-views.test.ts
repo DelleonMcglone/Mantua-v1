@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { TOOLS_WITH_FIELDS, modelView, VIEW_STEPS } from "../inference-gate/model-view.ts";
 import { STEP_KINDS } from "../decisions/state.ts";
 import { limitsAt } from "../risk/policy.ts";
+import { SPORTS_AGENT_VIEWS } from "../sports-agent/own-fields.ts";
 import { ownFieldsOf, VIEWED_TOOLS } from "./model-views.ts";
 
 const NOW = Date.parse("2026-12-29T15:00:00Z");
@@ -32,8 +33,9 @@ const DECISION = {
   previews: [{ id: preview.id, expiresAt: preview.expiresAt, expired: false, price: 0.4242 }],
 };
 
-void test("the two lists of tools agree", () => {
-  assert.deepEqual([...VIEWED_TOOLS].sort(), [...TOOLS_WITH_FIELDS].sort());
+void test("the gate's list of tools is the assistant's and the Sports Agent's, and no tool is on both", () => {
+  // Compared as lists, so a tool written by two surfaces would show twice.
+  assert.deepEqual([...VIEWED_TOOLS, ...SPORTS_AGENT_VIEWS].sort(), [...TOOLS_WITH_FIELDS].sort());
 });
 
 void test("the steps a view names are the user's own: a source's news is not among them", () => {

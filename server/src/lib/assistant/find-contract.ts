@@ -13,7 +13,7 @@ import { nflTeamsNamed } from "../sports/nfl-team-words.ts";
 import { getMarket } from "../venue-data/read.ts";
 import { scheduleGames } from "../venue-data/store-mappings.ts";
 import type { AssistantTool } from "./registry.ts";
-import { iso } from "./tools-util.ts";
+import { easternText } from "../eastern-text.ts";
 
 const DAY_MS = 86_400_000;
 /** A game in play is still the team's current one. */
@@ -111,7 +111,7 @@ export const findContractTool = (
       .sort((a, b) => a.kickoffMs - b.kickoffMs)
       .at(0);
     const wins = next
-      ? (await getMarket(db, next.gameId, now)).contracts.filter(
+      ? (await getMarket(db, next.gameId, now, ["polymarket"])).contracts.filter(
           (c) =>
             c.contract.venue === "polymarket" &&
             c.mapping.status === "mapped" &&
@@ -130,7 +130,7 @@ export const findContractTool = (
             gameId: next.gameId,
             home: next.homeTeamKey,
             away: next.awayTeamKey,
-            kickoff: iso(next.kickoffMs),
+            kickoff: easternText(new Date(next.kickoffMs)),
           }
         : "No game of this team is on the schedule in the next 14 days.",
       winContract: win

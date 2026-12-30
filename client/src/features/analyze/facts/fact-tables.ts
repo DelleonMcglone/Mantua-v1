@@ -1,5 +1,5 @@
 /**
- * Which adapter reads which home-chat tool, and the one way in: a result
+ * Which adapter reads which chat tool, and the one way in: a result
  * becomes a card, "covered" when its chart already shows every figure, or
  * null when it cannot be read. An adapter that throws is a result that
  * cannot be read. The four tools the Sports Agent has cards for are drawn
@@ -9,13 +9,37 @@
 import { rec } from "../../visualizations/guards.ts";
 import type { FactAdapter, FactCard, FactContext } from "./fact-card.ts";
 import {
+  agentPolicy,
+  armedExit,
+  exitList,
+  jobCreated,
+  jobFunded,
+  jobSettled,
+  jobStatus,
+  positionSize,
+  walletRefusal,
+} from "./facts-account.ts";
+import {
   forecastRecord,
   platforms,
   probabilityGaps,
   scheduleResearch,
   seasonAnalysis,
 } from "./facts-analysis.ts";
+import { comboPlaced, comboPreview } from "./facts-combo.ts";
 import { liveState, playByPlay, stadiumWeather } from "./facts-game.ts";
+import {
+  comparedMarkets,
+  marketDepth,
+  marketOverview,
+  marketPrice,
+  marketSearch,
+  marketVolume,
+  priceHistory,
+  socialPosts,
+} from "./facts-markets.ts";
+import { nflResearch, nflTable, nflWeek } from "./facts-nfl.ts";
+import { positions } from "./facts-positions.ts";
 import {
   featuredMatchup,
   leagueSchedule,
@@ -31,11 +55,19 @@ import {
   injuryStatus,
   leagueStandings,
   nflStandings,
+  playerStats,
   teamStats,
 } from "./facts-teams.ts";
 
-/** Tool name → the title of a result that found nothing, and its adapter. */
-const FACTS: Readonly<Partial<Record<string, { title: string; read: FactAdapter }>>> = {
+interface FactReader {
+  /** The title of a result that found nothing. */
+  title: string;
+  read: FactAdapter;
+  /** The tool's own statuses are findings too: its adapter words them. */
+  wordsStatus?: true;
+}
+
+const FACTS: Readonly<Partial<Record<string, FactReader>>> = {
   get_sports_slate: { title: "Games and market prices", read: sportsSlate },
   get_nfl_schedule: { title: "NFL schedule", read: nflSchedule },
   get_league_schedule: { title: "Schedule", read: leagueSchedule },
@@ -60,6 +92,47 @@ const FACTS: Readonly<Partial<Record<string, { title: string; read: FactAdapter 
   mantua_slate_intelligence: { title: "Slate", read: () => null },
   mantua_prediction_market_prices: { title: "Prediction markets", read: () => null },
   mantua_research_further: { title: "Research", read: () => null },
+  // The NFL reads both chats share.
+  nfl_research: { title: "NFL research", read: nflResearch, wordsStatus: true },
+  nfl_week: { title: "NFL week", read: nflWeek, wordsStatus: true },
+  nfl_table: { title: "NFL standings", read: nflTable, wordsStatus: true },
+  mantua_simulate_trade: { title: "Trade preview", read: () => null },
+  mantua_paper_trade: { title: "Paper trade", read: () => null },
+  mantua_get_paper_portfolio: { title: "Paper portfolio", read: () => null },
+  mantua_preview_action: { title: "Preview", read: () => null },
+  mantua_execute_trade: { title: "Trade", read: () => null },
+  mantua_sell_position: { title: "Trade", read: () => null },
+  mantua_simulate_basket: { title: "Order preview", read: () => null },
+  mantua_execute_basket: { title: "Orders", read: () => null },
+  mantua_daily_brief: { title: "Daily brief", read: () => null },
+  mantua_get_performance: { title: "Track record", read: () => null },
+  mantua_get_portfolio: { title: "Agent portfolio", read: () => null },
+  get_portfolio: { title: "Agent wallet", read: () => null },
+  get_user_wallet: { title: "Your wallet", read: () => null },
+  send: { title: "Transfer", read: () => null },
+  // The Sports Agent's own tools. Those with a card of their own come here
+  // only for a result that card does not draw.
+  get_player_stats: { title: "Player", read: playerStats },
+  mantua_search_markets: { title: "Markets", read: marketSearch },
+  mantua_get_market: { title: "Market", read: marketOverview },
+  get_market_price: { title: "Market price", read: marketPrice, wordsStatus: true },
+  get_market_history: { title: "Price history", read: priceHistory },
+  get_market_volume: { title: "Volume", read: marketVolume },
+  get_market_liquidity: { title: "Liquidity", read: marketDepth },
+  mantua_compare_markets: { title: "Markets compared", read: comparedMarkets },
+  mantua_social_posts: { title: "Posts on X and Reddit", read: socialPosts },
+  mantua_get_position: { title: "Your position", read: positions },
+  mantua_size_position: { title: "Position size", read: positionSize },
+  mantua_build_combo: { title: "Combo", read: comboPreview },
+  mantua_execute_combo: { title: "Combo", read: comboPlaced },
+  mantua_arm_exit: { title: "Exit", read: armedExit, wordsStatus: true },
+  mantua_list_exits: { title: "Your exits", read: exitList },
+  mantua_get_policy: { title: "Your limits", read: agentPolicy, wordsStatus: true },
+  manage_wallet: { title: "Agent wallet", read: walletRefusal, wordsStatus: true },
+  create_job: { title: "Job", read: jobCreated },
+  fund_job: { title: "Job", read: jobFunded },
+  settle_job: { title: "Job", read: jobSettled },
+  get_job_status: { title: "Job", read: jobStatus, wordsStatus: true },
 };
 
 /**
@@ -76,7 +149,8 @@ export function factCardFor(
   const facts = FACTS[tool];
   if (result === null || facts === undefined) return null;
   try {
-    return statusCard(tool, facts.title, result) ?? facts.read(result, ctx);
+    const status = facts.wordsStatus ? null : statusCard(tool, facts.title, result);
+    return status ?? facts.read(result, ctx);
   } catch {
     return null;
   }

@@ -4,12 +4,17 @@ import {
   analyzePrompt,
   assessmentTone,
   factorStateLabel,
+  followUpPrompt,
   gapLabel,
+  oneTeam,
   paperTradeChips,
   paperTradePrompt,
   pctOf,
+  predictionMarketsPrompt,
   priorityTone,
   referenceLabel,
+  researchFurtherPrompt,
+  whatWouldChangePrompt,
 } from "./slate-card-core.ts";
 
 describe("slate card helpers (Task 110)", () => {
@@ -66,15 +71,39 @@ describe("slate card helpers (Task 110)", () => {
   });
 });
 
+describe("a chip names one team of a game", () => {
+  it("the home side of every wording, and leaves other words alone", () => {
+    assert.equal(oneTeam("Cardinals @ Seahawks"), "the Seahawks game");
+    assert.equal(oneTeam("Denver Broncos at Las Vegas Raiders"), "the Las Vegas Raiders game");
+    assert.equal(oneTeam("Leeds United v Fulham"), "the Leeds United game");
+    assert.equal(oneTeam("DEN @ LV"), "the LV game");
+    assert.equal(oneTeam("the Bears game"), "the Bears game");
+  });
+  it("in every prompt, and in the server's own follow-up", () => {
+    const game = "Denver Broncos @ Las Vegas Raiders";
+    for (const text of [
+      analyzePrompt(oneTeam(game)),
+      whatWouldChangePrompt(oneTeam(game)),
+      predictionMarketsPrompt(oneTeam(game)),
+      researchFurtherPrompt(oneTeam(game)),
+      followUpPrompt(`Analyze ${game} in depth.`),
+    ]) {
+      assert.match(text, /the Las Vegas Raiders game/);
+      assert.doesNotMatch(text, /Broncos/);
+    }
+    const other = "Which injuries could materially change these forecasts?";
+    assert.equal(followUpPrompt(other), other);
+    assert.match(paperTradePrompt("Broncos", null), /on Broncos to win and record/);
+  });
+  it("and the wording of a chat whose results the model reads is the full matchup", () => {
+    assert.equal(whatWouldChangePrompt("A @ B"), "What would change the read on A @ B?");
+    assert.match(paperTradePrompt("A", "A @ B"), /on A to win \(A @ B\) and record/);
+  });
+});
+
 describe("prediction-market and research helpers (Task 111 / 112)", async () => {
-  const {
-    hasKalshi,
-    hasPolymarket,
-    isResearchAssessment,
-    predictionMarketsPrompt,
-    researchFurtherPrompt,
-    usdShort,
-  } = await import("./slate-card-core.ts");
+  const { hasKalshi, hasPolymarket, isResearchAssessment, usdShort } =
+    await import("./slate-card-core.ts");
   it("formats liquidity and detects a Polymarket scan", () => {
     assert.equal(usdShort(434352.4), "$434k");
     assert.equal(usdShort(3_065_442), "$3.1M");

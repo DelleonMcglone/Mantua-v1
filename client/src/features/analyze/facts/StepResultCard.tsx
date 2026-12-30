@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { cardVerdict } from "@/features/agent/card-check.ts";
 import { CardBoundary } from "@/features/agent/CardBoundary.tsx";
 import type { FollowUp } from "@/features/visualizations/follow-ups.ts";
@@ -7,6 +7,7 @@ import type { ChatStep } from "../analyze-turns.ts";
 import { AgentCard } from "./AgentCards.tsx";
 import { notAsked } from "./card-prompts.ts";
 import { FactCardView, UnreadableFacts } from "./FactCardView.tsx";
+import type { FactCard, FactContext } from "./fact-card.ts";
 import { factCardFor } from "./fact-tables.ts";
 
 /** Tools the Sports Agent has a card for. */
@@ -24,6 +25,10 @@ interface Props {
   asked: readonly string[];
   /** Asks a question in this chat; undefined when the reply offers none. */
   onAsk: ((text: string) => void) | undefined;
+  /** What the Sports Agent knows of the read beside its result. */
+  known?: Omit<FactContext, "charted">;
+  /** What the Sports Agent puts under a card: its Confirm button, a transaction. */
+  footer?: (card: FactCard) => ReactNode;
 }
 
 /** One follow-up question per chip, asked as the reader's own. */
@@ -54,7 +59,7 @@ const isAgentCard = ({ tool, data }: ChatStep): boolean => {
   return AGENT_CARDS.has(tool) && str(d?.["status"]) === "ok" && d?.["kind"] !== "schedule";
 };
 
-function Result({ step, charted, asked, onAsk }: Props) {
+function Result({ step, charted, asked, onAsk, known, footer }: Props) {
   if (isAgentCard(step)) {
     if (!cardVerdict(step.tool, step.data).draw) return <UnreadableFacts />;
     return (
@@ -71,9 +76,10 @@ function Result({ step, charted, asked, onAsk }: Props) {
       </div>
     );
   }
-  const card = factCardFor(step.tool, step.data, { charted });
+  const card = factCardFor(step.tool, step.data, { ...known, charted });
   if (card === "covered") return null;
-  return card === null ? <UnreadableFacts /> : <FactCardView card={card} />;
+  if (card === null) return <UnreadableFacts />;
+  return <FactCardView card={card}>{footer?.(card)}</FactCardView>;
 }
 
 /**

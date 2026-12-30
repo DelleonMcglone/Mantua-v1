@@ -968,6 +968,54 @@
       "question": "On my decision for {GAME}, read the research findings and record them.",
       "expectTools": [["decisions", "open_decision"], ["decision_step"]],
       "mode": "answer"
+    },
+    {
+      "id": "Q127",
+      "category": "tool:nfl_research",
+      "question": "How have they played this season, on offense and on defense?",
+      "expectTools": [["nfl_research"]],
+      "mode": "answer",
+      "after": "Q008"
+    },
+    {
+      "id": "Q128",
+      "category": "tool:nfl_research",
+      "question": "What are their record and recent results, and how has the line on that game moved?",
+      "expectTools": [["nfl_research"]],
+      "mode": "answer",
+      "after": "Q008"
+    },
+    {
+      "id": "Q129",
+      "category": "tool:nfl_week",
+      "question": "Which of this week's games has the biggest difference between the sportsbook consensus and Polymarket?",
+      "expectTools": [["nfl_week"]],
+      "mode": "answer",
+      "after": "Q007"
+    },
+    {
+      "id": "Q130",
+      "category": "tool:nfl_week",
+      "question": "How has the sportsbook line moved on each of those games?",
+      "expectTools": [["nfl_week"]],
+      "mode": "answer",
+      "after": "Q007"
+    },
+    {
+      "id": "Q131",
+      "category": "tool:nfl_table",
+      "question": "And how do the division standings look?",
+      "expectTools": [["nfl_table"]],
+      "mode": "answer",
+      "after": "Q007"
+    },
+    {
+      "id": "Q132",
+      "category": "tool:nfl_table",
+      "question": "Where is that team in its division, and who is ahead of it?",
+      "expectTools": [["nfl_table", "nfl_research"]],
+      "mode": "answer",
+      "after": "Q008"
     }
   ]
 }

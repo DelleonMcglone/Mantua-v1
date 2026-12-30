@@ -31,11 +31,17 @@ void test("the registries as they stand: Kalshi is restricted, Polymarket usable
   assert.equal(poly.source, "polymarket-intl");
 });
 
-void test("the registries as they stand: no venue is authorized for a model provider (D-191)", () => {
+void test("the registries as they stand: Polymarket may go to the approved model provider (D-204), Kalshi to none", () => {
+  const poly = venueRights("polymarket", { inferenceDestination: "anthropic" });
+  assert.equal(poly.usable, true);
+  assert.equal(poly.label, "permitted_with_conditions");
+  const kalshi = venueRights("kalshi", { inferenceDestination: "anthropic" });
+  assert.equal(kalshi.usable, false);
+  assert.match(kalshi.reasons.join("; "), /sending to anthropic is prohibited/);
   for (const venue of ["polymarket", "kalshi"]) {
-    const r = venueRights(venue, { inferenceDestination: "anthropic" });
+    const r = venueRights(venue, { inferenceDestination: "another-provider" });
     assert.equal(r.usable, false, venue);
-    assert.match(r.reasons.join("; "), /sending to anthropic is unverified/);
+    assert.match(r.reasons.join("; "), /sending to another-provider is unverified/);
   }
 });
 
@@ -154,8 +160,16 @@ void test("MI-1: a source is checked as a venue is, and no id is a denial", () =
   assert.equal(sourceRights("kalshi", NO_PROVIDER).usable, false);
   assert.equal(sourceRights("a-source-nobody-registered", NO_PROVIDER).usable, false);
   assert.equal(sourceRights("polymarket-intl", NO_PROVIDER).usable, true);
+  for (const [id, usable] of [
+    ["polymarket-intl", true],
+    ["the-odds-api", true],
+    ["kalshi", false],
+    ["espn-site-api", false],
+    ["sportradar-nfl", false],
+  ] as const)
+    assert.equal(sourceRights(id, { inferenceDestination: "anthropic" }).usable, usable, id);
   assert.equal(
-    sourceRights("polymarket-intl", { inferenceDestination: "anthropic" }).usable,
+    sourceRights("polymarket-intl", { inferenceDestination: "another-provider" }).usable,
     false,
   );
   assert.equal(sourceRights("polymarket-intl", {} as RightsOptions).usable, false);

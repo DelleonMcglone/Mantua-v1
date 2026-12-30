@@ -16,7 +16,7 @@ export function TxRow({
 }) {
   return (
     <div className="flex w-full items-center gap-2 rounded-sm border border-border-soft bg-bg-elev px-3 py-2 text-[12px]">
-      <span className="mono flex-1 text-text-dim">{hash}</span>
+      <span className="mono min-w-0 flex-1 break-all text-text-dim">{hash}</span>
       {showCopy && (
         <button
           type="button"

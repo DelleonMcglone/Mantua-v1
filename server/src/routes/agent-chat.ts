@@ -5,6 +5,8 @@ import { agentModeFromEnv, runAgentChat, type AgentChatEvent } from "../lib/agen
 import { modePolicy } from "../lib/agent/agent-mode.ts";
 import { isSupportedChainId } from "../lib/chains.ts";
 import { logger } from "../lib/logger.ts";
+import { runSportsAgent } from "../lib/sports-agent/run.ts";
+import { sportsAgentOnInfra } from "../lib/sports-agent/switch.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { writeRateLimiter } from "../middleware/rate-limit.ts";
 
@@ -85,8 +87,9 @@ agentChatRouter.post(
     // the property (rather than a local flag set in a callback) keeps the
     // checks honest to eslint's flow analysis and stops us writing to a dead
     // socket / running the agent loop for a client that's gone.
+    const runChat = sportsAgentOnInfra() ? runSportsAgent : runAgentChat;
     try {
-      for await (const event of runAgentChat({
+      for await (const event of runChat({
         privyUserId,
         walletAddress: req.walletAddress,
         sessionId: parsed.data.sessionId,

@@ -19,7 +19,9 @@ test("NFL consensus analytics permission is limited to the reviewed use", () => 
   assert.equal(benchmarkReview(review.source, "nfl", "results"), null);
   assert.equal(benchmarkReview("the-odds-api-multisport", "nfl", "consensus"), null);
   assert.equal(benchmarkReview("unknown", "nfl", "consensus"), null);
-  assert.equal(permissionFor(review.source, "evaluation"), "unverified");
+  // D-204 authorized the source's evaluation itself; the review still grants nothing to its neighbours.
+  assert.equal(permissionFor(review.source, "evaluation"), "authorized");
+  assert.equal(permissionFor("the-odds-api-multisport", "evaluation"), "unverified");
   assert.notEqual(permissionFor(review.source, "redistribute"), "authorized");
 });
 test("Sportradar storage and training do not prove consent for prediction markets", () => {
@@ -56,14 +58,25 @@ test("Kalshi default API terms exclude storing and benchmarking venue depth", ()
   assert.equal(permissionFor("kalshi", "evaluation"), "prohibited");
   assert.equal(benchmarkReview("kalshi", "nfl", "depth")?.evaluation, "prohibited");
 });
-test("review evidence is visible without enabling collection, promotion or external inference", () => {
+test("review evidence is visible without enabling collection or promotion, and clears no source for inference by itself", () => {
   const p = preflight();
   for (const r of p.permissions) {
     assert.equal(r.review?.reviewedOn, "2026-12-23");
     assert.match(r.review.terms, /^https:\/\//);
     assert.deepEqual(r.review, rightsRecord(r.source)?.benchmark);
-    assert.notEqual(permissionFor(r.source, "external_inference", "anthropic"), "authorized");
   }
+  // Only the source D-204 authorized; the two others stay denied whatever their review says.
+  assert.deepEqual(
+    p.permissions.map((r) => [
+      r.source,
+      permissionFor(r.source, "external_inference", "anthropic"),
+    ]),
+    [
+      ["sportradar-nfl", "prohibited"],
+      ["the-odds-api", "authorized"],
+      ["kalshi", "prohibited"],
+    ],
+  );
   assert.deepEqual(p.inventory.eligible, ["the-odds-api"]);
   assert.equal(p.collectionAllowed, false);
   assert.equal(p.liveTradingAllowed, false);

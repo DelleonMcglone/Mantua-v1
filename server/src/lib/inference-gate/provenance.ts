@@ -33,8 +33,8 @@ const ANALYSIS = [ESPN, SR, NFLVERSE, ODDS, NWS] as const;
 const VENUES = [ESPN, ODDS, POLY, KALSHI] as const;
 /** Mantua markets: built on the ESPN schedule, priced against the line. */
 const MARKET = [ESPN, ODDS] as const;
-/** Operator portfolio views valued from stored Polymarket books. */
-const VENUE_BOOKS = [ESPN, POLY] as const;
+/** The operator's slate and paper book: nflverse's schedule, the consensus, Polymarket's books. */
+const CLEARED_SLATE = [NFLVERSE, ODDS, POLY] as const;
 /** Portfolio risk: the above, with the consensus the outcome probabilities come from. */
 const PORTFOLIO_RISK = [ESPN, SR, NFLVERSE, ODDS, POLY] as const;
 const OWN = [] as const;
@@ -44,7 +44,7 @@ export type Surface = (typeof SURFACES)[number];
 
 /** The source files whose tools each surface offers (for the completeness test). */
 export const SURFACE_FILES: Readonly<Record<Surface, readonly string[]>> = {
-  sports_agent: ["lib/agent-chat.ts"],
+  sports_agent: ["lib/agent-chat.ts", "lib/sports-agent"],
   home_chat: ["lib/research-chat.ts", "lib/home-chat"],
   // market-intel declares its comparison tool the assistant's way; it is in no allowlist.
   // compare_game uses the same engine.
@@ -54,6 +54,10 @@ export const SURFACE_FILES: Readonly<Record<Surface, readonly string[]>> = {
 };
 
 export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
+  // ── Every assistant: NFL reads that touch cleared sources alone (lib/cleared/nfl-read.ts) ──
+  nfl_research: [NFLVERSE, ODDS, POLY, NWS],
+  nfl_week: [NFLVERSE, ODDS, POLY],
+  nfl_table: [NFLVERSE],
   // ── Sports Agent (lib/agent-chat.ts) ──────────────────────────────────
   get_game: SPORTS,
   get_head_to_head: SPORTS,
@@ -100,15 +104,17 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   send: OWN,
   mantua_arm_exit: OWN,
   mantua_list_exits: OWN,
-  mantua_execute_basket: OWN,
-  mantua_execute_combo: OWN,
-  mantua_execute_trade: OWN,
-  mantua_get_performance: OWN,
   mantua_get_policy: OWN,
-  mantua_get_portfolio: OWN,
-  mantua_get_position: OWN,
   mantua_preview_action: OWN,
-  mantua_sell_position: OWN,
+  // The user's own trades and holdings, but told with the schedule's teams and
+  // times, the market's price, or how a game came out: a view gives the rest (D-204).
+  mantua_execute_basket: MARKET,
+  mantua_execute_combo: MARKET,
+  mantua_execute_trade: MARKET,
+  mantua_get_performance: MARKET,
+  mantua_get_portfolio: MARKET,
+  mantua_get_position: MARKET,
+  mantua_sell_position: MARKET,
 
   // ── Home chat (lib/research-chat.ts) ──────────────────────────────────
   get_featured_matchup: [ESPN, ODDS],
@@ -120,32 +126,37 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   get_stadium_weather: [NWS],
 
   // ── Analytics assistant (lib/assistant) ───────────────────────────────
-  // Finds the user's game and contract; its view holds stand-ins only (B4).
-  find_contract: [ESPN, NFLVERSE, POLY],
-  list_games: [ESPN, NFLVERSE, POLY],
-  game_market: [ESPN, NFLVERSE, POLY],
+  // Its schedule is `canonical_games`, which only nflverse's file writes, and its
+  // payouts are the venue's own: ESPN, Sportradar and Kalshi reach none of the
+  // tools listed without them (traced table by table 2026-12-29, D-204).
+  find_contract: CLEARED_SLATE,
+  list_games: [NFLVERSE],
+  game_market: [NFLVERSE, POLY],
   // POLY covers its venue rows too (B1), which check their rights themselves.
-  compare_game: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  // A reference row can name any registry source; the tool checks each one's rights itself.
-  compare_venue_prices: VENUES,
-  assess_contract: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  expected_value: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  slate_opportunities: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  costs: VENUE_BOOKS,
-  liquidity: [ESPN, NFLVERSE, ODDS, POLY],
-  size_position: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  scenarios: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  compare_game: CLEARED_SLATE,
+  // Its reference is the consensus; the tool checks each row's rights itself.
+  compare_venue_prices: CLEARED_SLATE,
+  // A finding or a loss limit could reach these two only once a signal is approved
+  // or sizing is switched on: `provenance.test.ts` fails when either happens.
+  assess_contract: CLEARED_SLATE,
+  slate_opportunities: CLEARED_SLATE,
+  expected_value: CLEARED_SLATE,
+  costs: [NFLVERSE, POLY],
+  liquidity: CLEARED_SLATE,
+  size_position: CLEARED_SLATE,
+  scenarios: CLEARED_SLATE,
   thesis: [ESPN, SR, NFLVERSE, ODDS, POLY],
   // Whether the market moved is read from the venue's books, or the line.
   research_findings: [ESPN, SR, NFLVERSE, ODDS, POLY],
   events: [ESPN, SR, NFLVERSE, ODDS, POLY],
-  portfolio: VENUE_BOOKS,
-  pnl: VENUE_BOOKS,
-  exposure: [ESPN, NFLVERSE, ODDS, POLY],
-  attribution: [ESPN, NFLVERSE, ODDS, POLY],
-  // Its equity, losses and drawdown are marked from the venue's books, like pnl and exposure.
-  risk_status: [ESPN, NFLVERSE, ODDS, POLY],
-  paper_orders: VENUE_BOOKS,
+  portfolio: [NFLVERSE, POLY],
+  pnl: [NFLVERSE, POLY],
+  exposure: CLEARED_SLATE,
+  attribution: CLEARED_SLATE,
+  // Its loss limits count a finished game from the ESPN or Sportradar final (`pnl/result-read.ts`).
+  risk_status: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  // An order can be refused by a loss limit, so its state can tell one (see risk_status).
+  paper_orders: [ESPN, SR, NFLVERSE, POLY],
   create_preview: [ESPN, SR, NFLVERSE, ODDS, POLY],
   // Only the preview's own id, its link and a fixed sentence: no figure of the preview.
   start_paper_order: OWN,
@@ -157,8 +168,8 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   // Plan B2: the schedule, the market consensus and the venue's books behind the paper holdings.
   portfolio_change: PORTFOLIO_RISK,
   portfolio_joint_risk: PORTFOLIO_RISK,
-  // Plan B3: a run fills against the venue's book, and its refusals quote the paper portfolio's limits.
-  routing_rehearsal: PORTFOLIO_RISK,
+  // Plan B3: a run fills against the venue's book. Its log keeps no loss-limit refusal.
+  routing_rehearsal: CLEARED_SLATE,
 
   // ── Research agents (lib/research/agent/tools.ts) ─────────────────────
   list_source_records: SPORTS,
