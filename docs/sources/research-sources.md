@@ -26,9 +26,9 @@ source was added for it, read by its own reader
 (`server/src/lib/weather/`), not by the research agents, whose list above
 stays at version 1.
 
-| Source                                         | Tier     | Feeds read                                                        | Terms followed                                                                                                                                                                       |
-| ---------------------------------------------- | -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| US National Weather Service, `api.weather.gov` | official | `/points/{lat},{lon}` and the grid's hourly forecast it points to | Public-domain data, free for any purpose, no key. Every request names the client in its User-Agent, as the service asks. Mantua does not present it as its own or imply endorsement. |
+| Source                                         | Tier     | Feeds read                                                        | Terms followed                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------- | -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| US National Weather Service, `api.weather.gov` | official | `/points/{lat},{lon}` and the grid's hourly forecast it points to | Public-domain data, free for any purpose, no key. Every request names the client in its User-Agent, as the service asks. Mantua does not present it as its own or imply endorsement. Since 2026-12-29 the home chat sends its forecast to the model (D-203); the licence text is recorded in `rights-registry.ts`. |
 
 - **What is shown:** the forecast for the home stadium from kickoff to
   three and a half hours later (temperature at kickoff, the strongest

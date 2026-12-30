@@ -400,7 +400,7 @@ test("the home page offers the Featured Matchup as facts when its league has no 
   await expect(offer.getByRole("button", { name: "Analyze this game" })).toHaveCount(0);
   await offer.getByRole("button", { name: "About this game" }).click();
   await expect(page.getByTestId("ask-mantua-panel")).toContainText("Three games stand out today.");
-  expect(seen.asked).toEqual(["Tell me about today's NBA game, Miami Heat at Denver Nuggets"]);
+  expect(seen.asked).toEqual(["Tell me about the Denver Nuggets game (NBA)"]);
 });
 
 test("after a question about another game the page offer leaves, and a new page brings one back", async ({

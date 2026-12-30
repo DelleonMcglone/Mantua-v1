@@ -1099,6 +1099,7 @@ function featuredOffer(featured: Featured) {
   const [first, second] = sidesInOrder(featured, soccer);
   return {
     matchup: `${first.name} ${soccer ? "vs" : "at"} ${second.name}`,
+    team: second.name,
     league: featured.displayName,
     tradable: featured.marketsEnabled,
   };
