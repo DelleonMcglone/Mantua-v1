@@ -23,7 +23,7 @@ import {
   text,
   words,
 } from "./fact-words.ts";
-import { marketName } from "./known-names.ts";
+import { marketName, namedMarket } from "./known-names.ts";
 
 // ── limits ──────────────────────────────────────────────────────────────────
 
@@ -132,7 +132,11 @@ export const armedExit: FactAdapter = (data, { names, args }) => {
   if (data["status"] !== "armed" || rule === null) return null;
   return card("Exit armed", {
     facts: [rule],
-    pairs: pairs([["Market", marketName(names, args?.["marketId"])]]),
+    pairs: pairs([
+      ["Market", marketName(names, args?.["marketId"])],
+      ["Game", namedMarket(names, args?.["marketId"])?.game ?? null],
+      ["Most it may move", dollars(args?.["capUsd"])],
+    ]),
     notes: [
       "Mantua checks the price while the market is live and sells from the agent wallet when a level is crossed. The exit ends when the game is final.",
     ],

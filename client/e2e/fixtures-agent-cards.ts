@@ -1,5 +1,10 @@
 import type { Page } from "@playwright/test";
-import { AGENT_FACTS, MARKETS, PART_CARDS } from "../src/features/analyze/facts/agent-fixtures.ts";
+import {
+  AGENT_FACTS,
+  MARKETS,
+  NAMED,
+  PART_CARDS,
+} from "../src/features/analyze/facts/agent-fixtures.ts";
 import { NFL_FACTS } from "../src/features/analyze/facts/nfl-fixtures.ts";
 import { ANALYSIS, read, sseBody, VENUES, type Frame } from "./fixtures-visualizations.ts";
 
@@ -23,13 +28,15 @@ const every: [string, unknown][] = [
  *  draws, and the slate that found nothing. */
 export const AGENT_FACT_CARDS = Object.keys(AGENT_FACTS).length + Object.keys(NFL_FACTS).length;
 
+/** A result as the server sends one the model did not read. */
+export const flag = (f: Frame): Frame =>
+  f["type"] === "tool_result" ? { ...f, display: "card", named: NAMED } : f;
+
 /** @param carded whether the server asks the page to show the results */
 export const agentFrames = (carded: boolean): Frame[] => [
   { type: "session", sessionId: "s1" },
   ...every.flatMap(([tool, data], i) =>
-    read(`c${String(i)}`, tool, data).map((f) =>
-      carded && f["type"] === "tool_result" ? { ...f, display: "card" } : f,
-    ),
+    read(`c${String(i)}`, tool, data).map((f) => (carded ? flag(f) : f)),
   ),
   { type: "text", delta: "Each result is shown above." },
   { type: "done" },
@@ -60,9 +67,7 @@ export async function scriptAgent(page: Page, frames: readonly Frame[]): Promise
     const turn: readonly Frame[] =
       body.message === "confirm"
         ? [
-            ...read("x1", "mantua_execute_combo", AGENT_FACTS.mantua_execute_combo).map((f) =>
-              f["type"] === "tool_result" ? { ...f, display: "card" } : f,
-            ),
+            ...read("x1", "mantua_execute_combo", AGENT_FACTS.mantua_execute_combo).map(flag),
             { type: "done" },
           ]
         : frames;

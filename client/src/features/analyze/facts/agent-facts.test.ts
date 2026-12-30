@@ -1,10 +1,26 @@
 /** The Sports Agent's own tools as facts: what each card holds, and what it never does. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { AGENT_FACTS, COMBO_OVER_LIMIT, COMBO_PREVIEW_ID, MARKETS } from "./agent-fixtures.ts";
+import {
+  AGENT_FACTS,
+  COMBO_OVER_LIMIT,
+  COMBO_PREVIEW_ID,
+  MARKETS,
+  NAMED,
+} from "./agent-fixtures.ts";
 import type { FactCard, FactContext } from "./fact-card.ts";
 import { factCardFor } from "./fact-tables.ts";
-import { gameName, learnNames, marketName, NO_NAMES, sideName } from "./known-names.ts";
+import {
+  gameName,
+  gamesNamed,
+  learnNamed,
+  learnNames,
+  marketName,
+  namedMarket,
+  namedSide,
+  NO_NAMES,
+  sideName,
+} from "./known-names.ts";
 
 type Tool = keyof typeof AGENT_FACTS;
 const names = learnNames(NO_NAMES, MARKETS);
@@ -38,7 +54,7 @@ void describe("every agent tool's card", () => {
         const c = cardOf(tool, AGENT_FACTS[tool], { names: known });
         assert.doesNotMatch(
           seen(c),
-          /sr:match|0x[0-9a-f]|evt-row|\{|undefined|null|NaN|bps|Bps|Never|Tell the user|Pass the|owner|—|\bedge\b|\bArc\b/,
+          /40170050|0x[0-9a-f]|evt-row|\{|undefined|null|NaN|bps|Bps|Never|Tell the user|Pass the|owner|—|\bedge\b|\bArc\b/,
         );
       }
     });
@@ -152,6 +168,55 @@ void describe("the combo", () => {
       "River Hawks to beat Stone Bears",
     );
   });
+  void it("offers Confirm only on a market that is open, or that this combo opens", () => {
+    const combo = AGENT_FACTS.mantua_build_combo;
+    const confirm = (over: object) =>
+      cardOf("mantua_build_combo", { ...combo, ...over }).confirm !== undefined;
+    assert.equal(confirm({ marketState: null, exists: false, source: "planned" }), true);
+    for (const over of [
+      { deployed: false },
+      { deployed: null },
+      { marketState: "HALTED" },
+      { marketState: undefined },
+    ])
+      assert.equal(confirm(over), false, JSON.stringify(over));
+  });
+  void it("offers no Confirm on a leg without its opponent, its side or its start", () => {
+    const combo = AGENT_FACTS.mantua_build_combo;
+    const over = (leg: object) =>
+      cardOf("mantua_build_combo", {
+        ...combo,
+        legs: [combo.legs[0], { ...combo.legs[1], ...leg }],
+      });
+    for (const bad of [{ opponentName: null }, { kickoffAt: null }, { outcomeIndex: 2 }]) {
+      assert.equal(over(bad).confirm, undefined);
+      assert.match(seen(over(bad)), /could not name every game/);
+    }
+    const draw = over({ outcomeIndex: 2, teamName: "Draw (River Hawks v Stone Bears)" });
+    assert.match(seen(draw), /Draw, River Hawks v Stone Bears \|/);
+    assert.ok(draw.confirm);
+  });
+  void it("does not round what is staked, paid or charged", () => {
+    const c = cardOf("mantua_build_combo", {
+      ...AGENT_FACTS.mantua_build_combo,
+      stakeRaw: "10123456",
+      potentialPayoutRaw: "31639999",
+      fee: { feeUsdcRaw: "50617", feePips: 5000, ratePips: 5000, playoffs: false },
+    });
+    assert.match(seen(c), /Stake: \$10\.123456\n/);
+    assert.match(seen(c), /Pays if every leg wins: \$31\.639999\n/);
+    assert.match(seen(c), /Position: \$10\.072839\nFee: \$0\.050617\n/);
+  });
+  void it("a placed combo lists the legs and stake it was quoted with", () => {
+    const known = learnNames(NO_NAMES, AGENT_FACTS.mantua_build_combo);
+    assert.equal(learnNames(known, AGENT_FACTS.mantua_build_combo), known);
+    const c = cardOf("mantua_execute_combo", AGENT_FACTS.mantua_execute_combo, {
+      names: known,
+      args: { confirmationId: "c1" },
+    });
+    assert.match(seen(c), /Stake: \$10\.00/);
+    assert.match(seen(c), /River Hawks to beat Stone Bears/);
+  });
   void it("cannot be confirmed when a leg or the payout is unreadable", () => {
     const combo = AGENT_FACTS.mantua_build_combo;
     for (const bad of [{ legs: [combo.legs[0], {}] }, { potentialPayoutRaw: null }, { fee: null }])
@@ -210,18 +275,53 @@ void describe("positions, exits and limits", () => {
   });
 });
 
+const stated = learnNamed(NO_NAMES, NAMED);
+
+void describe("the server's own names", () => {
+  void it("name a side, its game and its start, with no earlier result", () => {
+    assert.deepEqual(namedMarket(stated, "0xFEED02"), {
+      side: "Mesa Foxes",
+      game: "Mesa Foxes at Harbor Gulls, Thu, Dec 10, 8:15 PM ET",
+      line: "Mesa Foxes to beat Harbor Gulls, Thu, Dec 10, 8:15 PM ET",
+    });
+    assert.equal(namedSide(stated, "401700501", 2)?.side, "Draw, Harbor Gulls v Mesa Foxes");
+    const c = cardOf("get_market_price", AGENT_FACTS.get_market_price, { names: stated });
+    assert.equal(c.title, "Market price: Harbor Gulls to beat Mesa Foxes");
+    assert.match(seen(c), /Game: Mesa Foxes at Harbor Gulls, Thu, Dec 10/);
+  });
+  void it("replace what a result was read to say, which alone never counts as named", () => {
+    const wrong = learnNames(NO_NAMES, {
+      providerEventId: "401700501",
+      homeTeam: "Mesa Foxes",
+      awayTeam: "Harbor Gulls",
+    });
+    assert.equal(namedSide(wrong, "401700501", 0), null);
+    assert.equal(gameName(learnNamed(wrong, NAMED), "401700501"), "Mesa Foxes at Harbor Gulls");
+    assert.equal(learnNamed(stated, NAMED), stated);
+    assert.equal(learnNamed(stated, undefined), stated);
+  });
+  void it("one id for two games names neither, and a damaged entry is left out", () => {
+    const two = learnNamed(NO_NAMES, [...NAMED, { ...NAMED[0], homeTeam: "River Hawks" }]);
+    assert.equal(namedSide(two, "401700501", 0), null);
+    const damaged = [{ ...NAMED[0], startsAt: "soon" }, null] as unknown as typeof NAMED;
+    assert.equal(learnNamed(NO_NAMES, damaged), NO_NAMES);
+    assert.deepEqual(gamesNamed(NAMED), ["Mesa Foxes at Harbor Gulls, Thu, Dec 10, 8:15 PM ET"]);
+  });
+});
+
 void describe("known names", () => {
   void it("learns games and markets, and keeps its identity when it learns nothing", () => {
-    assert.equal(gameName(names, "sr:match:501"), "Mesa Foxes at Harbor Gulls");
+    assert.equal(gameName(names, "401700501"), "Mesa Foxes at Harbor Gulls");
     assert.equal(marketName(names, "0xFEED02"), "Mesa Foxes to beat Harbor Gulls");
     assert.equal(learnNames(names, MARKETS), names);
     assert.equal(learnNames(names, null), names);
   });
   void it("never answers with an id", () => {
-    assert.equal(gameName(names, "sr:match:999"), null);
+    assert.equal(gameName(names, "401700999"), null);
     assert.equal(marketName(names, "0xdead"), null);
-    assert.equal(sideName(names, "sr:match:999", 0), "Home side");
-    assert.equal(sideName(names, "sr:match:501", 2), "Draw");
+    assert.equal(sideName(names, "401700999", 0), "Home side");
+    assert.equal(sideName(names, "401700501", 2), "Draw, Harbor Gulls v Mesa Foxes");
+    assert.equal(sideName(names, "401700999", 2), "Draw");
   });
   void it("reads home and away from every wording, and never lends a game to another's row", () => {
     const from = (d: unknown) => learnNames(NO_NAMES, d);

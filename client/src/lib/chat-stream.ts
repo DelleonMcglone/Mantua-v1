@@ -1,6 +1,7 @@
 import { getAccessToken } from "@privy-io/react-auth";
 import { API_BASE } from "@/lib/api.ts";
 import { readSseBody, sseJson } from "@/lib/sse-core.ts";
+import type { NamedGame } from "./named-game.ts";
 
 /**
  * Task 070 — the one SSE POST client every chat surface uses (the wallet
@@ -23,8 +24,12 @@ export type AgentChatEvent =
       ok: boolean;
       data?: unknown;
       error?: string;
-      /** The home chat only: the model did not read this result, so the page shows it in full. */
+      /** The model did not read this result, so the page shows it in full. */
       display?: "card";
+      /** The Sports Agent only: the games and markets the result is about. */
+      named?: NamedGame[];
+      /** The Sports Agent only: it was sent, and whether it went through is not known. */
+      outcomeUnknown?: true;
     }
   /** The home chat only: how many questions a signed-out visitor has left. */
   | { type: "guest_allowance"; remaining: number }

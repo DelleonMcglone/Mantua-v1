@@ -23,7 +23,17 @@ import { actionTitle, cardDetail, DETAIL_FIRST, withNames } from "./card-details
 import { StepResultCard } from "@/features/analyze/facts/StepResultCard.tsx";
 import { FactBody } from "@/features/analyze/facts/FactCardView.tsx";
 import type { FactCard } from "@/features/analyze/facts/fact-card.ts";
-import { learnNames, NO_NAMES } from "@/features/analyze/facts/known-names.ts";
+import {
+  argsWithNamed,
+  gamesNamed,
+  learnNamed,
+  learnNames,
+  namedSide,
+  NO_NAMES,
+  type KnownNames,
+} from "@/features/analyze/facts/known-names.ts";
+import { confirmRefusal } from "./confirm-check.ts";
+import { stepFailure } from "./step-failure.ts";
 import { StepVisualizations } from "@/features/visualizations/VisualizationRenderer.tsx";
 import { visualizationsForSteps } from "@/features/visualizations/visualization-registry.ts";
 import { appendStep, appendText, type MessagePart } from "./message-parts.ts";
@@ -48,6 +58,7 @@ import {
   analyzePrompt,
   followUpPrompt,
   isResearchAssessment,
+  oneTeam,
   paperTradeChips,
   predictionMarketsPrompt,
   researchFurtherPrompt,
@@ -271,7 +282,7 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
             }));
             break;
           case "tool_result":
-            setNames((known) => learnNames(known, ev.data));
+            setNames((known) => learnNames(learnNamed(known, ev.named), ev.data));
             patchAssistant(assistantId, (m) => ({
               ...m,
               steps: m.steps.map((s) =>
@@ -282,6 +293,8 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
                       ...(ev.data !== undefined ? { data: ev.data } : {}),
                       ...(ev.error !== undefined ? { error: ev.error } : {}),
                       ...(ev.display ? { display: ev.display } : {}),
+                      ...(ev.named ? { named: ev.named } : {}),
+                      ...(ev.outcomeUnknown ? { outcomeUnknown: ev.outcomeUnknown } : {}),
                     }
                   : s,
               ),
@@ -430,7 +443,12 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
                   <KnownNamesContext.Provider value={names}>
                     <AssistantBubble
                       msg={m}
-                      {...(isLast && m.failed && asked.role === "user" && !busy
+                      {...(isLast &&
+                      m.failed &&
+                      asked.role === "user" &&
+                      !busy &&
+                      // Asked again, an action already sent could be placed twice.
+                      !m.steps.some((s) => s.outcomeUnknown)
                         ? {
                             onRetry: () => {
                               retry(asked.text);
@@ -527,7 +545,7 @@ function StepCard({ step, charted }: { step: ToolStep; charted: boolean }) {
           <SourcePill tool={step.tool} status={step.status} />
           {view.facts && <StepFacts step={step} charted={charted} />}
           {/* No game found, or a read that failed: the model may not know it. */}
-          {step.status === "error" && step.error && (
+          {step.display === "card" && step.status === "error" && step.error && (
             <p data-testid="source-error" className="text-[12px] text-text-dim">
               {step.error}
             </p>
@@ -541,12 +559,19 @@ function StepCard({ step, charted }: { step: ToolStep; charted: boolean }) {
           <span className="text-[12px] text-text-dim">{TOOL_VERB[step.tool] ?? "Working"}…</span>
         </div>
       );
-    case "error":
+    case "error": {
+      const failure = stepFailure(step, TOOL_VERB[step.tool]);
       return (
-        <Banner tone="error" icon="⊘" title={`${TOOL_VERB[step.tool] ?? step.tool} failed`}>
-          {step.error ?? "Unknown error"}
+        <Banner
+          tone={failure.tone}
+          icon={failure.tone === "warn" ? "…" : "⊘"}
+          title={failure.title}
+        >
+          {failure.text}
+          {step.outcomeUnknown && <StepGames step={step} />}
         </Banner>
       );
+    }
     case "facts":
       return <StepFacts step={step} charted={charted} />;
     case "unreadable":
@@ -560,6 +585,15 @@ function StepCard({ step, charted }: { step: ToolStep; charted: boolean }) {
         </CardBoundary>
       );
   }
+}
+
+/** The games a step was about, for a reader who has to look one up. */
+function StepGames({ step }: { step: ToolStep }) {
+  return gamesNamed(step.named).map((g) => (
+    <div key={g} className="mt-1 font-medium">
+      {g}
+    </div>
+  ));
 }
 
 const NONE_ASKED: readonly string[] = [];
@@ -580,7 +614,10 @@ const factFooter = (card: FactCard): ReactNode => (
 /** A result the model did not read, as the home chat draws one. */
 function StepFacts({ step, charted }: { step: ToolStep; charted: boolean }) {
   const names = useContext(KnownNamesContext);
-  const known = useMemo(() => ({ names, args: step.args }), [names, step.args]);
+  const known = useMemo(
+    () => ({ names, args: argsWithNamed(step.args, step.named) }),
+    [names, step.args, step.named],
+  );
   return (
     <StepResultCard
       step={step}
@@ -598,7 +635,9 @@ function ResultCard({ step }: { step: ToolStep }) {
   const names = useContext(KnownNamesContext);
   // The model did not read a flagged result, so its card says the rest too.
   const flagged = step.display === "card";
-  const rest = flagged ? cardDetail(step.tool, step.data, names) : null;
+  const rest = flagged
+    ? cardDetail(step.tool, step.data, names, argsWithNamed(step.args, step.named))
+    : null;
   const detail = rest && (
     <div data-testid="card-detail" className="flex min-w-0 flex-col gap-2.5">
       <FactBody card={rest} />
@@ -610,6 +649,7 @@ function ResultCard({ step }: { step: ToolStep }) {
   const content = renderResult(
     flagged ? { ...step, data: withNames(step.tool, step.data, names) } : step,
     first ? detail : null,
+    names,
   );
   if (content === null) return null;
   return (
@@ -702,11 +742,35 @@ function ConfirmRow({
   );
 }
 
-/** @param detail what a preview's reader must see before its Confirm button */
-function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
+/** Why a preview has no Confirm button. */
+function NoConfirm({ why }: { why: string }) {
+  return (
+    <p data-testid="confirm-refused" className="text-[12.5px] leading-relaxed text-yellow">
+      {why}
+    </p>
+  );
+}
+
+/**
+ * @param detail what a preview's reader must see before its Confirm button
+ * @param names the conversation's games and markets
+ */
+function renderResult(step: ToolStep, detail: ReactNode, names: KnownNames): ReactNode {
+  // The model did not read a flagged result: its card alone says what is
+  // confirmed, and a chip, which the model reads, names one team of a game.
+  const flagged = step.display === "card";
+  const refused = flagged ? confirmRefusal(step.tool, step.data, names) : null;
+  const asked = (matchup: string): string => (flagged ? oneTeam(matchup) : matchup);
+  const paper = (matchup: string): string | null => (flagged ? null : matchup);
   switch (step.tool) {
     case "mantua_simulate_trade": {
-      const c = simulationCard(step.data as SimulationResult);
+      const sim = step.data as SimulationResult;
+      const c = simulationCard(
+        sim,
+        flagged
+          ? (namedSide(names, sim.providerEventId, sim.outcomeIndex)?.side ?? "one side")
+          : undefined,
+      );
       return (
         <div className="flex flex-col gap-2">
           <Heading>Preview · {c.title}</Heading>
@@ -717,7 +781,8 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
               {c.blockers.join(" ")}
             </Banner>
           )}
-          {c.canConfirm && (
+          {c.canConfirm && refused !== null && <NoConfirm why={refused} />}
+          {c.canConfirm && refused === null && (
             <ConfirmRow
               label="Confirm trade"
               previewId={(step.data as { previewId?: string }).previewId}
@@ -798,15 +863,14 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
       const d = step.data as { tool: string; summary: string; previewId?: string };
       return (
         <div className="flex flex-col gap-2">
-          <Heading>
-            Preview · {step.display === "card" ? actionTitle(d.tool) : d.tool.replace(/_/g, " ")}
-          </Heading>
-          {detail ?? (
-            <div className="text-[13px] text-text-dim">
-              {step.display === "card" ? "This action takes no details." : d.summary}
-            </div>
+          <Heading>Preview · {flagged ? actionTitle(d.tool) : d.tool.replace(/_/g, " ")}</Heading>
+          {detail ??
+            (flagged ? null : <div className="text-[13px] text-text-dim">{d.summary}</div>)}
+          {refused === null ? (
+            <ConfirmRow label="Confirm" previewId={d.previewId} />
+          ) : (
+            <NoConfirm why={refused} />
           )}
-          <ConfirmRow label="Confirm" previewId={d.previewId} />
         </div>
       );
     }
@@ -828,6 +892,7 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
             <Banner tone="warn" icon="…" title="Submitted, not confirmed yet">
               The trade was sent and will settle on its own. It is not placed again while it
               settles.
+              {flagged && <StepGames step={step} />}
             </Banner>
             {d.txHash ? <TxRow hash={d.txHash} explorerUrl={d.explorer} /> : null}
           </div>
@@ -852,17 +917,22 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
           slate={slate}
           chips={
             <ActionChips
-              prompts={slate.followUps.map((t) => ({ label: t, text: followUpPrompt(t) }))}
+              prompts={slate.followUps.map((t) => ({
+                label: t,
+                text: flagged ? followUpPrompt(t) : t,
+              }))}
             />
           }
           analyzeChip={(matchup) => (
             <ActionChips
-              prompts={[{ label: "Analyze this matchup", text: analyzePrompt(matchup) }]}
+              prompts={[{ label: "Analyze this matchup", text: analyzePrompt(asked(matchup)) }]}
             />
           )}
           researchChip={(matchup) => (
             <ActionChips
-              prompts={[{ label: "Research this further", text: researchFurtherPrompt(matchup) }]}
+              prompts={[
+                { label: "Research this further", text: researchFurtherPrompt(asked(matchup)) },
+              ]}
             />
           )}
         />
@@ -879,7 +949,12 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
           text: "Analyze today's slate and compare it against Polymarket and Kalshi.",
         },
         ...(first
-          ? [{ label: `Venues on ${first.matchup}`, text: predictionMarketsPrompt(first.matchup) }]
+          ? [
+              {
+                label: `Venues on ${first.matchup}`,
+                text: predictionMarketsPrompt(asked(first.matchup)),
+              },
+            ]
           : []),
       ];
       return <PredictionMarketCard result={result} chips={<ActionChips prompts={prompts} />} />;
@@ -890,8 +965,8 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
       const dossier = step.data as ResearchDossier;
       if (dossier.status !== "ok") return null;
       const prompts = [
-        { label: "Re-run the analysis", text: analyzePrompt(dossier.matchup) },
-        ...paperTradeChips(dossier.brief.decision),
+        { label: "Re-run the analysis", text: analyzePrompt(asked(dossier.matchup)) },
+        ...paperTradeChips(dossier.brief.decision, paper(dossier.matchup)),
       ];
       return <ResearchDossierCard dossier={dossier} chips={<ActionChips prompts={prompts} />} />;
     }
@@ -905,12 +980,12 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
         const prompts = [
           // Task 112 — Research further is a workflow: the chip runs it.
           ...(isResearchAssessment(raw.brief.decision.assessment)
-            ? [{ label: "Research this further", text: researchFurtherPrompt(matchup) }]
+            ? [{ label: "Research this further", text: researchFurtherPrompt(asked(matchup)) }]
             : []),
-          ...paperTradeChips(raw.brief.decision),
+          ...paperTradeChips(raw.brief.decision, paper(matchup)),
           {
             label: "What would change this read?",
-            text: whatWouldChangePrompt(matchup),
+            text: whatWouldChangePrompt(asked(matchup)),
           },
         ];
         return (
@@ -949,7 +1024,14 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
           totalUsdc={d.totalUsdc}
           budgetUsdc={d.budgetUsdc}
           detail={detail}
-          approve={d.executable ? <ConfirmRow label="Approve" previewId={d.previewId} /> : null}
+          exact={flagged}
+          approve={
+            !d.executable ? null : refused === null ? (
+              <ConfirmRow label="Approve" previewId={d.previewId} />
+            ) : (
+              <NoConfirm why={refused} />
+            )
+          }
         />
       );
     }
@@ -967,6 +1049,7 @@ function renderResult(step: ToolStep, detail: ReactNode): ReactNode {
           placedUsdc={d.placedUsdc}
           requestedUsdc={d.requestedUsdc}
           leftoverUsdc={d.leftoverUsdc}
+          exact={flagged}
           budgetUsdc={budget}
         />
       );

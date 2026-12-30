@@ -163,6 +163,24 @@ export function dollars(v: unknown, digits = 2): string | null {
   return `${n < 0 && Number(Math.abs(n).toFixed(digits)) > 0 ? "−" : ""}$${amount}`;
 }
 
+const EXACT = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 20,
+});
+/** A dollar amount to its last digit, for what is about to be confirmed: "$10.123456". */
+export function exactDollars(v: unknown): string | null {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : num(v);
+  return n === null || !Number.isFinite(n) || n < 0 ? null : `$${EXACT.format(n)}`;
+}
+/** Millionths, as the results count money and contracts, to the last digit: "31250000" → "31.25". */
+export function exactUnits(raw: unknown): string | null {
+  const s = str(raw);
+  if (s === null || !/^\d{1,30}$/.test(s)) return null;
+  const part = s.padStart(7, "0");
+  const whole = BigInt(part.slice(0, -6)).toLocaleString("en-US");
+  return `${whole}.${part.slice(-6).replace(/0{1,4}$/, "")}`;
+}
+
 /** A profit or loss with its sign: "+$3.20", "−$3.20"; null when the value is not a number. */
 export function profit(v: unknown): string | null {
   const said = dollars(v);

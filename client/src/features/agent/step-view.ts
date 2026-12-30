@@ -4,6 +4,7 @@
  * it: whatever its result says, found or not, must be on the page. A step
  * without the mark draws what it always did. Pure.
  */
+import type { NamedGame } from "../../lib/named-game.ts";
 import { arr, rec, str } from "../visualizations/guards.ts";
 import { cardVerdict } from "./card-check.ts";
 import { shownPosts, type SocialPostsResult } from "./social-posts-core.ts";
@@ -18,6 +19,10 @@ export interface ToolStep {
   error?: string;
   /** The page shows this result in full: the model did not read it. */
   display?: "card";
+  /** The games and markets the result is about. */
+  named?: NamedGame[];
+  /** It was sent, and whether it went through is not known. */
+  outcomeUnknown?: true;
 }
 
 /** Source tools whose result is a card, not a pill. */

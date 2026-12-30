@@ -10,6 +10,7 @@ import {
   counted,
   dollars,
   easternTime,
+  exactDollars,
   profit,
   text,
   words,
@@ -22,11 +23,17 @@ import {
   positionTable,
   unpricedNote,
 } from "../analyze/facts/facts-positions.ts";
-import { gameName, marketName, sideName, type KnownNames } from "../analyze/facts/known-names.ts";
+import {
+  marketName,
+  namedMarket,
+  namedSide,
+  sideName,
+  type KnownNames,
+} from "../analyze/facts/known-names.ts";
 import { arr, count, num, rec, str, type Rec } from "../visualizations/guards.ts";
 
 type Parts = Parameters<typeof card>[1];
-type Detail = (data: Rec, names: KnownNames) => Parts;
+type Detail = (data: Rec, names: KnownNames, args: Rec) => Parts;
 
 const leagues = (v: unknown): string | null =>
   arr(v)
@@ -34,6 +41,18 @@ const leagues = (v: unknown): string | null =>
     .join(", ") || null;
 
 // ── previews: read before Confirm ───────────────────────────────────────────
+
+/** Which side of which game, each on its own row; what has no name says so. */
+const sideRows = (names: KnownNames, l: Rec): [string, string | null][] => {
+  const s = namedSide(names, l["providerEventId"], l["outcomeIndex"]);
+  return [
+    ["Side", s?.side ?? sideName(names, l["providerEventId"], l["outcomeIndex"])],
+    ["Game", s?.game ?? "Could not be named"],
+  ];
+};
+const legSide = (names: KnownNames) => (l: Rec) =>
+  namedSide(names, l["providerEventId"], l["outcomeIndex"])?.line ??
+  `${sideName(names, l["providerEventId"], l["outcomeIndex"]) ?? "One side"}, game not named`;
 
 const simulation: Detail = (data, names) => {
   const wallet = rec(data["walletPolicy"]);
@@ -43,8 +62,7 @@ const simulation: Detail = (data, names) => {
   return {
     facts: silent ? ["This trade cannot be made right now."] : [],
     pairs: pairs([
-      ["Game", gameName(names, data["providerEventId"])],
-      ["Side", sideName(names, data["providerEventId"], data["outcomeIndex"])],
+      ...sideRows(names, data),
       ["Agent wallet", dollars(wallet?.["usdcBalance"])],
       ["Your limit for one trade", dollars(market?.["maxStakePerTradeUsd"])],
       [
@@ -58,14 +76,7 @@ const simulation: Detail = (data, names) => {
 };
 
 /** Arguments that only the server reads. */
-const HIDDEN = new Set([
-  "confirmationId",
-  "marketId",
-  "marketIds",
-  "providerEventId",
-  "legs",
-  "reason",
-]);
+const HIDDEN = new Set(["confirmationId", "marketId", "marketIds", "providerEventId", "legs"]);
 
 /** Any other action: each argument under its own name. */
 function argumentPairs(args: Rec) {
@@ -73,14 +84,23 @@ function argumentPairs(args: Rec) {
     Object.entries(args).flatMap(([key, v]): [string, string | null][] => {
       if (HIDDEN.has(key)) return [];
       const label = words(key.replace(/(Usd|Usdc|Bps)$/, "")) ?? "Detail";
-      if (key.endsWith("Usd") || key.endsWith("Usdc"))
-        return [[label, dollars(typeof v === "string" ? Number(v) : v)]];
+      if (key.endsWith("Usd") || key.endsWith("Usdc")) return [[label, exactDollars(v)]];
       if (key.endsWith("Bps")) return [[label, chance(v)]];
       if (typeof v === "boolean") return [[label, v ? "Yes" : "No"]];
-      return [[label, typeof v === "number" ? String(v) : text(v)]];
+      return [[label, typeof v === "number" ? String(v) : str(v)]];
     }),
   );
 }
+
+/** A time in the largest unit that says it exactly. */
+const lasting = (seconds: number): string =>
+  seconds % 86_400 === 0
+    ? counted(seconds / 86_400, "day")
+    : seconds % 3600 === 0
+      ? counted(seconds / 3600, "hour")
+      : seconds % 60 === 0
+        ? counted(seconds / 60, "minute")
+        : counted(seconds, "second");
 
 const preview: Detail = (data, names) => {
   const args = rec(data["args"]) ?? {};
@@ -96,27 +116,28 @@ const preview: Detail = (data, names) => {
       };
     }
     case "manage_wallet":
-      return { pairs: pairs([["New daily cap", dollars(args["dailyCapUsd"])]]) };
-    case "mantua_arm_exit":
+      return { pairs: pairs([["New daily cap", exactDollars(args["dailyCapUsd"])]]) };
+    case "mantua_arm_exit": {
+      const market = namedMarket(names, args["marketId"]);
       return {
         pairs: [
           ...pairs([
-            ["Market", marketName(names, args["marketId"]) ?? "The market you asked about"],
+            ["Market", marketName(names, args["marketId"]) ?? "Could not be named"],
+            ["Game", market?.game ?? null],
           ]),
           ...exitPairs(args),
-          ...pairs([["Most it may move", dollars(args["capUsd"])]]),
+          ...pairs([["Most it may move", exactDollars(args["capUsd"])]]),
         ],
+        notes: ["Levels are the price of YES."],
       };
+    }
     case "create_job": {
       const seconds = num(args["expiresInSeconds"]);
       return {
         pairs: [
           ...argumentPairs({ ...args, expiresInSeconds: null }),
           ...pairs([
-            [
-              "Expires after",
-              seconds === null ? null : counted(+(seconds / 3600).toFixed(1), "hour"),
-            ],
+            ["Expires after", seconds === null || seconds <= 0 ? "7 days" : lasting(seconds)],
           ]),
         ],
       };
@@ -128,12 +149,8 @@ const preview: Detail = (data, names) => {
         tables: table<Rec>(
           "Legs",
           [
-            {
-              label: "Side",
-              cell: (l) => sideName(names, l["providerEventId"], l["outcomeIndex"]),
-            },
-            { label: "Game", cell: (l) => gameName(names, l["providerEventId"]) },
-            { label: "Amount", numeric: true, cell: (l) => dollars(l["amountUsdc"]) },
+            { label: "Leg", cell: legSide(names) },
+            { label: "Amount", numeric: true, cell: (l) => exactDollars(l["amount"]) },
           ],
           legs,
         ),
@@ -211,19 +228,21 @@ const paperPortfolio: Detail = (data) => {
 const paperState = (p: Rec): string | null =>
   p["won"] === true ? "Won" : p["won"] === false ? "Lost" : words(p["status"]);
 
-const trade: Detail = (data, names) => ({
+const trade: Detail = (data, names, args) => ({
   pairs: pairs([
-    ["Market", marketName(names, data["marketId"])],
+    ["Market", marketName(names, data["marketId"] ?? args["marketId"])],
+    ["Game", namedMarket(names, data["marketId"] ?? args["marketId"])?.game ?? null],
     ["Price paid or received", chance(data["effectivePriceBps"])],
     ["Price in the preview", chance(data["simulatedPriceBps"])],
   ]),
 });
 
-const basketPreview: Detail = (data) => ({
+const basketPreview: Detail = (data, names) => ({
+  pairs: pairs([["All legs together", exactDollars(data["totalUsdc"])]]),
   tables: table<Rec>(
     "Prices",
     [
-      { label: "Leg", cell: (l) => text(l["label"]) },
+      { label: "Leg", cell: legSide(names) },
       { label: "Market price", numeric: true, cell: (l) => chance(l["priceBps"]) },
       { label: "Your price", numeric: true, cell: (l) => chance(l["effectivePriceBps"]) },
       {
@@ -241,7 +260,6 @@ const basketPreview: Detail = (data) => ({
 
 const comparison: Detail = (data) => {
   const missing = missingTeams(data);
-  const hours = count(data["windowHours"]);
   return {
     tables: table<Rec>(
       "Behind the ratings",
@@ -252,11 +270,7 @@ const comparison: Detail = (data) => {
       ],
       rowsOf(data["rows"], (r) => (text(r["team"]) === null ? null : r)) ?? [],
     ),
-    notes: [
-      missing.length === 0
-        ? null
-        : `No game was found for ${missing.join(", ")}${hours === null ? "" : ` in the next ${counted(hours, "hour")}`}.`,
-    ],
+    notes: [missing.length === 0 ? null : `Not in the list shown: ${missing.join(", ")}.`],
   };
 };
 
@@ -322,11 +336,16 @@ export const DETAIL_FIRST: ReadonlySet<string> = new Set([
 ]);
 
 /** The rest of a result its card draws in part, or null when nothing is left. */
-export function cardDetail(tool: string, data: unknown, names: KnownNames): FactCard | null {
+export function cardDetail(
+  tool: string,
+  data: unknown,
+  names: KnownNames,
+  args: Rec = {},
+): FactCard | null {
   const d = rec(data);
   const read = DETAILS[tool];
   if (d === null || read === undefined) return null;
-  const out = card("", read(d, names));
+  const out = card("", read(d, names, args));
   return out.pairs.length + out.facts.length + out.tables.length + out.notes.length === 0
     ? null
     : out;
@@ -345,6 +364,23 @@ const ACTION: Readonly<Partial<Record<string, string>>> = {
 export const actionTitle = (tool: string): string =>
   ACTION[tool] ?? words(tool.replace(/^mantua_/, ""))?.toLowerCase() ?? "action";
 
+/** Sent, or perhaps sent, without an answer: the money may be spent. */
+const UNFINISHED =
+  /outcome pending|terminal state|not confirmed|timed? ?-?out|did not finish|fetch failed|socket|ECONN/i;
+/** An error with ids or code in it, which is not for a reader. */
+const TECHNICAL = /0x[0-9a-f]{8}|https?:|_|[{}<>]|\b(contract function|revert\w*|rpc|viem|sql)\b/i;
+export const NOT_CONFIRMED =
+  "This was sent but is not confirmed yet. Look at your portfolio and activity before you ask for it again.";
+
+function failedLeg(l: Rec): { unknown?: true; error: string } {
+  const error = text(l["error"]);
+  if (l["outcomeUnknown"] === true || str(l["txHash"]) !== null || UNFINISHED.test(error ?? ""))
+    return { unknown: true, error: NOT_CONFIRMED };
+  return {
+    error: error === null || TECHNICAL.test(error) ? "This order did not go through." : error,
+  };
+}
+
 /** The result as its card reads it: ids it would print replaced by names. */
 export function withNames(tool: string, data: unknown, names: KnownNames): unknown {
   const d = rec(data);
@@ -354,10 +390,10 @@ export function withNames(tool: string, data: unknown, names: KnownNames): unkno
       ...d,
       legs: arr(d["legs"]).map((raw) => {
         const l = rec(raw);
-        if (l === null || text(l["label"]) !== null) return raw;
-        const side = sideName(names, l["providerEventId"], l["outcomeIndex"]) ?? "One side";
-        const game = gameName(names, l["providerEventId"]);
-        return { ...l, label: game === null ? side : `${side}, ${game}` };
+        // The model wrote the label, so it never says which side the leg is on.
+        return l === null
+          ? raw
+          : { ...l, label: legSide(names)(l), ...(l["status"] === "failed" ? failedLeg(l) : {}) };
       }),
     };
   }

@@ -19,7 +19,7 @@ import {
   statusWords,
   text,
 } from "./fact-words.ts";
-import { marketName } from "./known-names.ts";
+import { marketName, namedMarket } from "./known-names.ts";
 
 /** What a stored price is: the server's own names for where it came from. */
 const SOURCE: Readonly<Partial<Record<string, string>>> = {
@@ -40,6 +40,11 @@ const named = (data: Rec, ctx: FactContext): string | null =>
   marketName(ctx.names, data["marketId"] ?? ctx.args?.["marketId"]) ??
   SIDE[count(data["outcomeIndex"]) ?? -1] ??
   null;
+/** That market's game with its start, when the server named it. */
+const gameOf = (data: Rec, ctx: FactContext): readonly [string, string | null] => [
+  "Game",
+  namedMarket(ctx.names, data["marketId"] ?? ctx.args?.["marketId"])?.game ?? null,
+];
 const titled = (what: string, data: Rec, ctx: FactContext): string => {
   const market = named(data, ctx);
   return market === null ? what : `${what}: ${market}`;
@@ -177,6 +182,7 @@ export const marketPrice: FactAdapter = (data, ctx) => {
     return card(titled("Market price", m, ctx), {
       facts: ["No price is recorded for this market yet."],
       pairs: pairs([
+        gameOf(m, ctx),
         ["State", statusWords(m["state"])],
         ["Opening price", openingPrice(m["openingProbability"])],
       ]),
@@ -186,6 +192,7 @@ export const marketPrice: FactAdapter = (data, ctx) => {
   if (price === null) return null;
   return card(titled("Market price", data, ctx), {
     pairs: pairs([
+      gameOf(data, ctx),
       ["Price", price],
       ["Price is", sourceOf(data["source"])],
       ["Recorded", easternTime(data["capturedAt"])],
@@ -205,6 +212,7 @@ export const priceHistory: FactAdapter = (data, ctx) => {
   return card(titled("Price history", data, ctx), {
     facts: points.length === 0 ? ["No price is recorded for this market yet."] : [],
     pairs: pairs([
+      gameOf(data, ctx),
       ["Change over these prices", change === null ? null : `${signed(change * 100, 1)} points`],
     ]),
     tables: table<Rec>(
@@ -236,6 +244,7 @@ export const marketVolume: FactAdapter = (data, ctx) => {
         ? ["No trade is recorded in this time. A trade made just now can take a moment to appear."]
         : [],
     pairs: pairs([
+      gameOf(data, ctx),
       ["Time covered", `Last ${counted(hours, "hour")}`],
       ["Traded", total],
       ["Trades", String(trades)],
@@ -261,6 +270,7 @@ export const marketDepth: FactAdapter = (data, ctx) => {
               : "This market is not open for trading yet, so it has no liquidity.",
           ],
     pairs: pairs([
+      gameOf(data, ctx),
       ["Liquidity", depth],
       ["Recorded", easternTime(data["asOf"])],
       ["State", statusWords(data["state"])],

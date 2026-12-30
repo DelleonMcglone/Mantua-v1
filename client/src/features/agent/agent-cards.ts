@@ -4,6 +4,8 @@
  * shaping is unit-tested; `CircleAgentChat.tsx` only lays the rows out.
  */
 
+import { exactUnits } from "../analyze/facts/fact-words.ts";
+
 export interface SimulationResult {
   executable: boolean;
   blockers: string[];
@@ -34,27 +36,37 @@ const usd6 = (raw: string): number => Number(raw) / 1e6;
 const pct = (bps: number | null): string => (bps === null ? "—" : `${(bps / 100).toFixed(1)}%`);
 const money = (n: number): string => `$${n.toFixed(2)}`;
 
-/** The preview card: title, rows, and whether Confirm may be offered. */
-export function simulationCard(sim: SimulationResult): {
+/**
+ * The preview card: title, rows, and whether Confirm may be offered.
+ * @param named the side's name, for a reply the model did not read: the
+ *   card alone says what is confirmed, so its amounts are not rounded
+ */
+export function simulationCard(
+  sim: SimulationResult,
+  named?: string,
+): {
   title: string;
   rows: CardRow[];
   blockers: string[];
   canConfirm: boolean;
 } {
-  const amount = usd6(sim.amountRaw);
-  const side = sim.outcomeIndex === 2 ? "Draw" : sim.outcomeIndex === 0 ? "home" : "away";
+  const exact = named !== undefined;
+  const units = (raw: string): string => (exact ? exactUnits(raw) : null) ?? usd6(raw).toFixed(2);
+  const paid = (raw: string): string => `$${units(raw)}`;
+  const side =
+    named ?? (sim.outcomeIndex === 2 ? "Draw" : sim.outcomeIndex === 0 ? "home" : "away");
   const title =
     sim.direction === "buy"
-      ? `Buy ${money(amount)} of ${side} YES`
-      : `Sell ${amount.toFixed(2)} ${side} YES`;
+      ? `Buy ${paid(sim.amountRaw)} of ${side} YES`
+      : `Sell ${units(sim.amountRaw)} ${side} YES`;
   const rows: CardRow[] = [];
   if (sim.estimate) {
     rows.push({
       label: sim.direction === "buy" ? "You receive" : "You get back",
       value:
         sim.direction === "buy"
-          ? `~${usd6(sim.estimate.amountOut).toFixed(2)} YES (min ${usd6(sim.estimate.amountOutMinimum).toFixed(2)})`
-          : `~${money(usd6(sim.estimate.amountOut))} (min ${money(usd6(sim.estimate.amountOutMinimum))})`,
+          ? `~${units(sim.estimate.amountOut)} YES (min ${units(sim.estimate.amountOutMinimum)})`
+          : `~${paid(sim.estimate.amountOut)} (min ${paid(sim.estimate.amountOutMinimum)})`,
     });
     rows.push({
       label: "Effective price",
@@ -73,8 +85,8 @@ export function simulationCard(sim: SimulationResult): {
   }
   if (sim.fees) {
     rows.push({
-      label: "Hook fee",
-      value: money(usd6(sim.fees.feeUsdcRaw)),
+      label: exact ? "Fee" : "Hook fee",
+      value: paid(sim.fees.feeUsdcRaw),
     });
   }
   rows.push({

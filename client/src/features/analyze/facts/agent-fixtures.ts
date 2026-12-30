@@ -2,7 +2,9 @@
  * Results of the Sports Agent's own tools, in the server's shapes, for the
  * unit and browser tests. Every team, price and id is made up.
  */
-const GAME = "sr:match:501";
+import type { NamedGame } from "../../../lib/named-game.ts";
+
+const GAME = "401700501";
 const HOME_MARKET = "0xfeed01";
 const AWAY_MARKET = "0xfeed02";
 export const COMBO_PREVIEW_ID = "22222222-2222-4222-8222-222222222222";
@@ -22,6 +24,19 @@ const leg = (over: Record<string, unknown>) => ({
   separateFeeUsdcRaw: "10000",
   ...over,
 });
+
+const SCHEDULED = {
+  providerEventId: GAME,
+  homeTeam: "Harbor Gulls",
+  awayTeam: "Mesa Foxes",
+  league: "nfl",
+  startsAt: "2026-12-11T01:15:00.000Z",
+};
+/** What the server puts beside a result on this game: both its markets, by name. */
+export const NAMED: NamedGame[] = [
+  { ...SCHEDULED, marketId: HOME_MARKET, outcomeIndex: 0 },
+  { ...SCHEDULED, marketId: AWAY_MARKET, outcomeIndex: 1 },
+];
 
 /** Names both sides of the game and both its markets. */
 export const MARKETS = {
@@ -91,7 +106,7 @@ const COMBO = {
     leg({}),
     leg({
       marketId: "0xfeed03",
-      providerEventId: "sr:match:502",
+      providerEventId: "401700502",
       teamName: "River Hawks",
       opponentName: "Stone Bears",
       priceBps: 5000,
@@ -425,3 +440,62 @@ export const PART_CARDS = {
     },
   },
 } as const;
+
+/** An order of two legs, the second on the draw, whose labels name the wrong side. */
+const basketLeg = (outcomeIndex: number, amountUsdc: number) => ({
+  providerEventId: GAME,
+  outcomeIndex,
+  label: "Stone Bears YES",
+  amountUsdc,
+});
+export const BASKET = {
+  legs: [
+    { ...basketLeg(1, 10.123456), contracts: 24.5 },
+    { ...basketLeg(2, 5), contracts: 20 },
+  ].map((l) => ({
+    ...l,
+    executable: true,
+    blockers: [],
+    marketId: AWAY_MARKET,
+    priceBps: 4000,
+    effectivePriceBps: 4100,
+    priceImpactBps: 40,
+  })),
+  totalUsdc: 15.123456,
+  budgetUsdc: null,
+  executable: true,
+  previewId: "55555555-5555-4555-8555-555555555555",
+};
+/** The same order placed: one leg filled, the other sent without an answer. */
+export const BASKET_FILLS = {
+  legs: [
+    {
+      ...basketLeg(1, 10),
+      status: "filled",
+      txHash: TX,
+      received: "24.5 YES",
+      effectivePriceBps: 4100,
+      error: null,
+    },
+    {
+      ...basketLeg(2, 5),
+      status: "failed",
+      txHash: null,
+      received: null,
+      effectivePriceBps: null,
+      error:
+        "Circle transaction 0b1c did not reach a terminal state within 60000ms — outcome pending, not success",
+    },
+  ],
+  requestedUsdc: 15,
+  placedUsdc: 10,
+  leftoverUsdc: 5,
+  filled: 1,
+  failed: 1,
+};
+export const EXIT_PREVIEW = {
+  tool: "mantua_arm_exit",
+  args: { marketId: HOME_MARKET, side: "yes", takeProfitBps: 7000, stopBps: 4000, capUsd: 1000 },
+  summary: "mantua_arm_exit marketId=0xfeed01",
+  previewId: "66666666-6666-4666-8666-666666666666",
+};

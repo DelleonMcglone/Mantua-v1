@@ -10,8 +10,10 @@ import {
   paperTradeChips,
   paperTradePrompt,
   pctOf,
+  predictionMarketsPrompt,
   priorityTone,
   referenceLabel,
+  researchFurtherPrompt,
   whatWouldChangePrompt,
 } from "./slate-card-core.ts";
 
@@ -33,27 +35,37 @@ describe("slate card helpers (Task 110)", () => {
     assert.equal(priorityTone(null), "neutral");
   });
   it("prompts name the matchup and keep paper trading simulated", () => {
-    assert.equal(analyzePrompt("Cardinals @ Seahawks"), "Analyze the Seahawks game in depth.");
-    assert.match(paperTradePrompt("Commanders"), /^Paper trade \$25 on Commanders/);
-    assert.match(paperTradePrompt("Commanders"), /Do not execute any real trade/);
+    assert.equal(analyzePrompt("Cardinals @ Seahawks"), "Analyze Cardinals @ Seahawks in depth.");
+    assert.match(
+      paperTradePrompt("Commanders", "Rams @ Commanders"),
+      /^Paper trade \$25 on Commanders/,
+    );
+    assert.match(
+      paperTradePrompt("Commanders", "Rams @ Commanders"),
+      /Do not execute any real trade/,
+    );
     // Either side can be paper traded; an older stored brief has one side.
     assert.deepEqual(
-      paperTradeChips({
-        paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
-        paperSides: [
-          { outcomeIndex: 1, team: "Eagles" },
-          { outcomeIndex: 0, team: "Cowboys" },
-        ],
-      }).map((c) => c.label),
+      paperTradeChips(
+        {
+          paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
+          paperSides: [
+            { outcomeIndex: 1, team: "Eagles" },
+            { outcomeIndex: 0, team: "Cowboys" },
+          ],
+        },
+        "Eagles @ Cowboys",
+      ).map((c) => c.label),
       ["Paper trade Eagles ($25)", "Paper trade Cowboys ($25)"],
     );
     assert.deepEqual(
-      paperTradeChips({
-        paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
-      }).map((c) => c.text),
-      [paperTradePrompt("Eagles")],
+      paperTradeChips(
+        { paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" } },
+        "Eagles @ Cowboys",
+      ).map((c) => c.text),
+      [paperTradePrompt("Eagles", "Eagles @ Cowboys")],
     );
-    assert.deepEqual(paperTradeChips({ paperTrade: null, paperSides: [] }), []);
+    assert.deepEqual(paperTradeChips({ paperTrade: null, paperSides: [] }, "A @ B"), []);
     assert.equal(referenceLabel("book"), "Book");
     assert.equal(factorStateLabel("interpreted"), "model");
   });
@@ -70,8 +82,10 @@ describe("a chip names one team of a game", () => {
   it("in every prompt, and in the server's own follow-up", () => {
     const game = "Denver Broncos @ Las Vegas Raiders";
     for (const text of [
-      analyzePrompt(game),
-      whatWouldChangePrompt(game),
+      analyzePrompt(oneTeam(game)),
+      whatWouldChangePrompt(oneTeam(game)),
+      predictionMarketsPrompt(oneTeam(game)),
+      researchFurtherPrompt(oneTeam(game)),
       followUpPrompt(`Analyze ${game} in depth.`),
     ]) {
       assert.match(text, /the Las Vegas Raiders game/);
@@ -79,18 +93,17 @@ describe("a chip names one team of a game", () => {
     }
     const other = "Which injuries could materially change these forecasts?";
     assert.equal(followUpPrompt(other), other);
+    assert.match(paperTradePrompt("Broncos", null), /on Broncos to win and record/);
+  });
+  it("and the wording of a chat whose results the model reads is the full matchup", () => {
+    assert.equal(whatWouldChangePrompt("A @ B"), "What would change the read on A @ B?");
+    assert.match(paperTradePrompt("A", "A @ B"), /on A to win \(A @ B\) and record/);
   });
 });
 
 describe("prediction-market and research helpers (Task 111 / 112)", async () => {
-  const {
-    hasKalshi,
-    hasPolymarket,
-    isResearchAssessment,
-    predictionMarketsPrompt,
-    researchFurtherPrompt,
-    usdShort,
-  } = await import("./slate-card-core.ts");
+  const { hasKalshi, hasPolymarket, isResearchAssessment, usdShort } =
+    await import("./slate-card-core.ts");
   it("formats liquidity and detects a Polymarket scan", () => {
     assert.equal(usdShort(434352.4), "$434k");
     assert.equal(usdShort(3_065_442), "$3.1M");
@@ -110,7 +123,7 @@ describe("prediction-market and research helpers (Task 111 / 112)", async () => 
     assert.equal(hasKalshi({ header: { ...header, kalshiMatched: 2 } }), true);
     assert.match(
       predictionMarketsPrompt("Cardinals @ Seahawks"),
-      /^What do Polymarket and Kalshi say about the Seahawks game, and/,
+      /^What do Polymarket and Kalshi say about Cardinals @ Seahawks/,
     );
   });
   it("venue gaps read like with like: pregame, live vs live, or not synchronized (Task 113)", async () => {
