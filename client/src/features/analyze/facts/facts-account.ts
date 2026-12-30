@@ -3,7 +3,7 @@
  * a refused change to the daily cap, a position's size, the armed exits and
  * the jobs. Pure.
  */
-import { arr, num, rec, str, type Rec } from "../../visualizations/guards.ts";
+import { arr, bps, num, rec, str, type Rec } from "../../visualizations/guards.ts";
 import {
   card,
   pairs,
@@ -118,12 +118,18 @@ export const positionSize: FactAdapter = (data) => {
   });
 };
 
+/** The level itself, to the hundredth it is armed at: 7055 is 70.55%. */
+const level = (v: unknown): string | null => {
+  const n = bps(v);
+  return n === null ? null : `${(n / 100).toFixed(n % 10 === 0 ? 1 : 2)}%`;
+};
+
 /** "YES reaches 70.0%" for each threshold an exit has. */
 export const exitPairs = (c: Rec): FactCard["pairs"] =>
   pairs([
     ["Side held", str(c["side"])?.toUpperCase() ?? null],
-    ["Takes profit when YES reaches", chance(c["takeProfitBps"])],
-    ["Stops out when YES falls to", chance(c["stopBps"])],
+    ["Takes profit when YES reaches", level(c["takeProfitBps"])],
+    ["Stops out when YES falls to", level(c["stopBps"])],
   ]);
 
 /** `mantua_arm_exit` → the rule that is now watched. */

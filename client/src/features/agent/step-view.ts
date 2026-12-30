@@ -25,6 +25,36 @@ export interface ToolStep {
   outcomeUnknown?: true;
 }
 
+/** Tools that change something: asked again, one of these could happen twice. */
+const ACTION_TOOLS: ReadonlySet<string> = new Set([
+  "mantua_execute_trade",
+  "mantua_sell_position",
+  "mantua_paper_trade",
+  "mantua_execute_basket",
+  "mantua_execute_combo",
+  "mantua_arm_exit",
+  "manage_wallet",
+  "send",
+  "create_job",
+  "fund_job",
+  "settle_job",
+]);
+
+/**
+ * Whether a failed turn may be asked again with one click: not when an
+ * action of it was done, is still running, or ended without an answer.
+ */
+export const mayRetry = (steps: readonly ToolStep[]): boolean =>
+  !steps.some(
+    (s) =>
+      s.outcomeUnknown === true ||
+      // "confirm" asked again would confirm the newer preview, not the one it was about.
+      (s.display === "card" && str(rec(s.data)?.["previewId"]) !== null) ||
+      (s.display === "card" && ACTION_TOOLS.has(s.tool) && s.status !== "error") ||
+      // A step still running has no result yet, so nothing says which chat it is of.
+      (ACTION_TOOLS.has(s.tool) && s.status === "running"),
+  );
+
 /** Source tools whose result is a card, not a pill. */
 const CARD_TOOLS: ReadonlySet<string> = new Set([
   "mantua_compare_markets",

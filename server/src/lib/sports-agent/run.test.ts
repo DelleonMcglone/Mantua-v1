@@ -478,3 +478,47 @@ void test("an action whose receipt did not arrive is not called a failure", asyn
   assert.equal(result(r)?.["error"], NOT_CONFIRMED);
   assert.doesNotMatch(JSON.stringify(r.events), /6f1d/);
 });
+
+void test("a preview that cannot be named is dropped, so a typed confirm finds nothing", async () => {
+  const store = new ConfirmationStore({ client: null });
+  await pending(store);
+  const before = await store.pendingPreview("s1").catch(() => null);
+  const call = use("mantua_simulate_trade", SAMPLE["mantua_simulate_trade"]);
+  const cleared: string[] = [];
+  const spy = Object.assign(store, {
+    clearPreview: (id: string) => {
+      cleared.push(id);
+      return Promise.resolve();
+    },
+  });
+  await ask([call, say(GOOD)], { store: spy, names: () => Promise.resolve([]) });
+  assert.equal(cleared.length, 1, JSON.stringify(before));
+  const game = {
+    providerEventId: GAME,
+    homeTeam: "A",
+    awayTeam: "B",
+    league: "nfl",
+    startsAt: "2027-01-03T18:00:00.000Z",
+  };
+  await ask([call, say(GOOD)], { store: spy, names: () => Promise.resolve([game]) });
+  assert.equal(cleared.length, 1);
+});
+
+void test("a lost connection after an action began is not a failure; before it began, nothing was done", async () => {
+  const store = new ConfirmationStore({ client: null });
+  const preview = await pending(store);
+  const r = await ask(
+    [(p) => use("mantua_execute_trade", { confirmationId: idIn(p) }), say(GOOD)],
+    {
+      store,
+      message: "confirm",
+      confirmPreviewId: preview.previewId,
+      execute: () => Promise.reject(new Error("Request failed with status code 502")),
+    },
+  );
+  assert.equal(result(r)?.["outcomeUnknown"], true);
+  const unfound = await ask([use("mantua_paper_trade", SAMPLE["mantua_paper_trade"]), say(GOOD)], {
+    lookups: { ...find, side: () => Promise.reject(new Error("fetch failed")) },
+  });
+  assert.equal(result(unfound)?.["outcomeUnknown"], undefined);
+});

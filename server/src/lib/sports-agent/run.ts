@@ -22,6 +22,7 @@ import {
   type AgentLoopDeps,
   type AgentTurnParams,
   auditChatToolCall,
+  confirmationStore,
   deferBackground,
   executeTool,
   getAnthropic,
@@ -51,7 +52,8 @@ import { loadSession, type Session, type StoredTurn } from "./history.ts";
 import { confirmedArgs, type Lookups, NotResolved, specOf, toolArgs } from "./inputs.ts";
 import { productionLookups } from "./lookups.ts";
 import { ownFieldsOf } from "./own-fields.ts";
-import { type NamedGame, namesOf } from "./named.ts";
+import { idsIn, type NamedGame, namesOf } from "./named.ts";
+import { basketOutcome, outcomeUnknown } from "./outcome.ts";
 import { SPORTS_AGENT_SYSTEM, turnText } from "./prompt.ts";
 
 const MAX_ROUNDS = 8;
@@ -69,10 +71,8 @@ export const PREVIEW_GONE =
   "The preview you confirmed can no longer be read, so nothing was done. Ask for it again.";
 export const ACTION_ASKED =
   "Something was asked for in this turn: its card above says how it ended. Check it before you ask again.";
-/** Its receipt did not arrive in time (`circle/execute.ts`): it may still go through. */
-const UNFINISHED = /outcome pending|did not reach a terminal state/i;
 export const NOT_CONFIRMED =
-  "This was sent but is not confirmed yet. Look at your portfolio and activity before you ask for it again.";
+  "Mantua could not confirm whether this went through. Look at your portfolio and activity before you ask for it again.";
 const STOPPED =
   "The agent stopped before it could answer. Any results it read are shown above. Please try again.";
 const UNAVAILABLE = "The agent is temporarily unavailable. Please try again later.";
@@ -108,6 +108,21 @@ export interface SportsAgentDeps extends Omit<AgentLoopDeps, "client" | "loadHis
   research?: (name: string, input: unknown, now: number) => Promise<unknown>;
   record?: (withheld: readonly WithheldTool[], now: number) => void;
   now?: () => number;
+}
+
+/** Previews of a game, whose card has to say which one before it is confirmed. */
+const PREVIEWS: ReadonlySet<string> = new Set([
+  "mantua_simulate_trade",
+  "mantua_simulate_basket",
+  "mantua_preview_action",
+]);
+/** @returns whether every game and market of the values has its name */
+function allNamed(named: readonly NamedGame[], ...values: readonly unknown[]): boolean {
+  const ids = idsIn(...values);
+  return (
+    ids.games.every((id) => named.some((n) => n.providerEventId === id)) &&
+    ids.markets.every((id) => named.some((n) => n.marketId === id))
+  );
 }
 
 /** What the page draws a card from, beside the result itself. */
@@ -211,6 +226,7 @@ export async function* runSportsAgent(
         open.set(resultId, name);
         events.push({ type: "tool_start", ...at, args: raw });
         let args: Record<string, unknown> = raw;
+        let began = false;
         const kept = (rest: { ok: true; data: unknown } | { ok: false; error: string }) => {
           deferBackground(
             audit({ walletAddress: agentWallet.address, chainId, tool: name, args, mode, ...rest }),
@@ -221,15 +237,19 @@ export async function* runSportsAgent(
           // Its time ran out before it began: an action must not start now.
           if (signal.aborted)
             throw new Error("This took too long, so nothing was done. Please ask again.");
-          const data =
+          began = true;
+          const result =
             cleared(name) === undefined
               ? await execute(privyUserId, walletAddress, name, args, message, chainId, ctx)
               : await research(name, args, now());
+          const data = name === "mantua_execute_basket" ? basketOutcome(result) : result;
           kept({ ok: true, data });
           steps.push({ tool: name, args: raw, ok: true, data });
           open.delete(resultId);
-          // Without its names a card offers no Confirm, so a failure here moves no money.
           const named = await names(args, data);
+          // The card then offers no Confirm, and a typed "confirm" must find nothing either.
+          if (PREVIEWS.has(name) && !allNamed(named, args, data))
+            await (deps.store ?? confirmationStore).clearPreview(sessionId);
           const shown: ToolResultEvent = {
             type: "tool_result",
             ...at,
@@ -246,8 +266,8 @@ export async function* runSportsAgent(
             counters.inc(`agent.funnel.refused.${err.code}`);
           kept({ ok: false, error: raised });
           // The screen gets a plain sentence; the raw failure stays in the audit row and the log.
-          const outcomeUnknown = action && UNFINISHED.test(raised);
-          const error = outcomeUnknown ? NOT_CONFIRMED : userFacingToolError(raised);
+          const unknown = action && began && outcomeUnknown(err);
+          const error = unknown ? NOT_CONFIRMED : userFacingToolError(raised);
           steps.push({ tool: name, args: raw, ok: false, error });
           open.delete(resultId);
           const failed: ToolResultEvent = {
@@ -257,7 +277,7 @@ export async function* runSportsAgent(
             error,
             display: "card",
             named: await names(args),
-            ...(outcomeUnknown ? { outcomeUnknown } : {}),
+            ...(unknown ? { outcomeUnknown: true } : {}),
           };
           events.push(failed);
           logger.warn({ err, tool: name }, "sports agent: a tool failed");

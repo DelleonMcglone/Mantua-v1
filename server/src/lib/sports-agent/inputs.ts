@@ -401,6 +401,10 @@ async function exitArgs(raw: Args, find: Lookups): Promise<Args> {
   const stop = pctBps(raw["stopPct"]);
   if (take === undefined && stop === undefined)
     throw new NotResolved("Say the price to take profit at, the price to stop at, or both.");
+  if ([take, stop].some((v) => v !== undefined && (v < 1 || v > 9_999)))
+    throw new NotResolved("A price to close at has to be above 0% and below 100%.");
+  if (take !== undefined && stop !== undefined && stop >= take)
+    throw new NotResolved("The price to stop at has to be below the price to take profit at.");
   return {
     marketId: p.marketId,
     side: p.side,
@@ -416,6 +420,16 @@ function withoutIds(raw: Args): Args {
   const rest = { ...raw };
   for (const k of ID_KEYS) Reflect.deleteProperty(rest, k);
   return rest;
+}
+
+/** The previewed action's own fields, in the form its tool takes them. */
+function plainArgs(raw: Args): Args {
+  const { reason, ...rest } = withoutIds(raw);
+  for (const k of ["amount", "amountUsdc", "jobId"])
+    if (typeof rest[k] === "number") rest[k] = String(rest[k]);
+  // A job's reason is a hash. Words would make the tool refuse what the user confirmed.
+  const hash = typeof reason === "string" && /^0x[0-9a-f]{64}$/i.test(reason);
+  return hash ? { ...rest, reason } : rest;
 }
 
 const legsOf = (raw: Args): Args[] =>
@@ -489,7 +503,7 @@ export async function toolArgs(name: string, raw: Args, find: Lookups): Promise<
       const args = (raw["args"] ?? {}) as Args;
       return raw["tool"] === "mantua_arm_exit"
         ? { tool: raw["tool"], args: await exitArgs(args, find) }
-        : { tool: raw["tool"], args: withoutIds(args) };
+        : { tool: raw["tool"], args: plainArgs(args) };
     }
     default:
       return withoutIds(raw);

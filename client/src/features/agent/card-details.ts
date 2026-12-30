@@ -370,7 +370,7 @@ const UNFINISHED =
 /** An error with ids or code in it, which is not for a reader. */
 const TECHNICAL = /0x[0-9a-f]{8}|https?:|_|[{}<>]|\b(contract function|revert\w*|rpc|viem|sql)\b/i;
 export const NOT_CONFIRMED =
-  "This was sent but is not confirmed yet. Look at your portfolio and activity before you ask for it again.";
+  "Mantua could not confirm whether this went through. Look at your portfolio and activity before you ask for it again.";
 
 function failedLeg(l: Rec): { unknown?: true; error: string } {
   const error = text(l["error"]);

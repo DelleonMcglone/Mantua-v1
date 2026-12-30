@@ -16,7 +16,7 @@ import { simulationCard, type SimulationResult } from "./agent-cards.ts";
 import { actionTitle, cardDetail, withNames } from "./card-details.ts";
 import { confirmRefusal } from "./confirm-check.ts";
 import { stepFailure } from "./step-failure.ts";
-import { stepView, type ToolStep } from "./step-view.ts";
+import { mayRetry, stepView, type ToolStep } from "./step-view.ts";
 
 const step = (tool: string, data: unknown, over: Partial<ToolStep> = {}): ToolStep => ({
   id: "t1",
@@ -274,4 +274,26 @@ void describe("what failed, and what is not known yet", () => {
     assert.match(s, /Not in the list shown: Bears\./);
     assert.doesNotMatch(s, /No game/);
   });
+});
+
+void it("a failed turn with an action done, running or unanswered has no Try again", () => {
+  const s = (over: Partial<ToolStep>): ToolStep => ({
+    id: "1",
+    tool: "send",
+    args: {},
+    status: "error",
+    display: "card",
+    ...over,
+  });
+  assert.equal(mayRetry([s({}), s({ tool: "nfl_research", status: "ok" })]), true);
+  assert.equal(mayRetry([s({ outcomeUnknown: true })]), false);
+  const preview = {
+    tool: "mantua_simulate_trade",
+    status: "ok",
+    data: { previewId: "p" },
+  } as const;
+  assert.equal(mayRetry([s(preview)]), false);
+  for (const status of ["ok", "running"] as const) assert.equal(mayRetry([s({ status })]), false);
+  const { display: _, ...plain } = s({ tool: "mantua_paper_trade", status: "ok" });
+  assert.equal(mayRetry([plain]), true, "with the flag off, as it was");
 });

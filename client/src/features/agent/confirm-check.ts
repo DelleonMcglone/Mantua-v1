@@ -49,7 +49,7 @@ const ACTIONS: Readonly<
     address(a["provider"]) &&
     address(a["evaluator"]) &&
     str(a["description"]) !== null &&
-    (a["expiresInSeconds"] === undefined || (num(a["expiresInSeconds"]) ?? 0) > 0),
+    (a["expiresInSeconds"] === undefined || (num(a["expiresInSeconds"]) ?? -1) >= 0),
   fund_job: (a) => jobNumber(a["jobId"]) && amount(a["amountUsdc"]),
   settle_job: (a) =>
     jobNumber(a["jobId"]) && (a["reason"] === undefined || str(a["reason"]) !== null),

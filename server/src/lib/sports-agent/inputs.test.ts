@@ -130,7 +130,8 @@ void test("an exit rule says how much it may move, and needs a level", async () 
       capUsd: 1000,
     },
   );
-  await assert.rejects(exit({ team: "Bears" }), NotResolved);
+  for (const bad of [{}, { takeProfitPct: 100 }, { takeProfitPct: 40, stopPct: 60 }])
+    await assert.rejects(exit({ team: "Bears", ...bad }), NotResolved);
 });
 
 void test("a basket's Draw leg is labelled a Draw", async () => {
@@ -217,4 +218,14 @@ void test("ids inside a leg or a previewed action are dropped", async () => {
   const send = { to: "0x1", token: "USDC", amount: "5", marketId: "0xbad" };
   const out = await toolArgs("mantua_preview_action", { tool: "send", args: send }, find());
   assert.doesNotMatch(JSON.stringify(out), /0xbad/);
+});
+
+void test("a previewed job is in the form its tool takes", async () => {
+  const of = async (tool: string, args: object) =>
+    (await toolArgs("mantua_preview_action", { tool, args }, find()))["args"];
+  assert.deepEqual(await of("fund_job", { jobId: 7, amountUsdc: 12.5 }), {
+    jobId: "7",
+    amountUsdc: "12.5",
+  });
+  assert.deepEqual(await of("settle_job", { jobId: "7", reason: "good work" }), { jobId: "7" });
 });

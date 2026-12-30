@@ -18,7 +18,7 @@ import { AgentWalletStrip, shortAddr } from "./agent-gate.tsx";
 import { DetailRows, Spinner, TxRow } from "./agent-primitives.tsx";
 import { SourcePill } from "./SourcePill.tsx";
 import { CardBoundary, UnreadableResult } from "./CardBoundary.tsx";
-import { stepView, type ToolStep } from "./step-view.ts";
+import { mayRetry, stepView, type ToolStep } from "./step-view.ts";
 import { actionTitle, cardDetail, DETAIL_FIRST, withNames } from "./card-details.ts";
 import { StepResultCard } from "@/features/analyze/facts/StepResultCard.tsx";
 import { FactBody } from "@/features/analyze/facts/FactCardView.tsx";
@@ -448,7 +448,7 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
                       asked.role === "user" &&
                       !busy &&
                       // Asked again, an action already sent could be placed twice.
-                      !m.steps.some((s) => s.outcomeUnknown)
+                      mayRetry(m.steps)
                         ? {
                             onRetry: () => {
                               retry(asked.text);
@@ -1042,7 +1042,9 @@ function renderResult(step: ToolStep, detail: ReactNode, names: KnownNames): Rea
         requestedUsdc: number;
         leftoverUsdc: number;
       };
-      const budget = typeof step.args["budgetUsdc"] === "number" ? step.args["budgetUsdc"] : null;
+      const said = typeof step.args["budgetUsdc"] === "number" ? step.args["budgetUsdc"] : null;
+      // A flagged step's arguments hold no budget; what was placed and what is left make it up.
+      const budget = flagged ? Math.round((d.placedUsdc + d.leftoverUsdc) * 100) / 100 : said;
       return (
         <BasketFillsCard
           legs={d.legs}
