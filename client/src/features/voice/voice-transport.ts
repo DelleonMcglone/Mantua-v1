@@ -14,7 +14,9 @@
 import { api } from "@/lib/api.ts";
 import {
   audioChunkMessage,
+  BACKLOG_CHUNKS,
   commitMessage,
+  createBacklog,
   readWireMessage,
   SAMPLE_RATE,
   socketUrl,
@@ -84,11 +86,25 @@ export const voiceTransport: VoiceTransport = {
 
       const node = new AudioWorkletNode(context, "mantua-pcm");
       context.createMediaStreamSource(stream).connect(node);
+      // Audio captured while the socket is still connecting is kept and
+      // sent in order once it opens, so the first word is not lost and
+      // the service reaches the audio it needs to start answering sooner.
+      const backlog = createBacklog<string>(BACKLOG_CHUNKS);
       node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+        const message = audioChunkMessage(toBase64(event.data));
+        if (socket.readyState === WebSocket.CONNECTING) {
+          backlog.push(message);
+          return;
+        }
         if (socket.readyState !== WebSocket.OPEN) return;
-        socket.send(audioChunkMessage(toBase64(event.data)));
+        for (const waiting of backlog.drain()) socket.send(waiting);
+        socket.send(message);
+      };
+      socket.onopen = () => {
+        for (const waiting of backlog.drain()) socket.send(waiting);
       };
       teardown.push(() => {
+        backlog.drain();
         node.port.onmessage = null;
         node.disconnect();
       });

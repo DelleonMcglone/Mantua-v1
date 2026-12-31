@@ -52,6 +52,32 @@ export function commitMessage(): string {
   });
 }
 
+/**
+ * How many chunks are kept while the socket connects: about three seconds
+ * at the worklet's 100 ms a chunk. Older audio than that is dropped first.
+ */
+export const BACKLOG_CHUNKS = 30;
+
+/**
+ * A bounded first-in, first-out holding area for audio captured before the
+ * socket is open. Past the limit the oldest item goes, so a connection
+ * that never opens cannot grow it without bound.
+ */
+export function createBacklog<T>(limit: number): { push: (item: T) => void; drain: () => T[] } {
+  let items: T[] = [];
+  return {
+    push: (item) => {
+      items.push(item);
+      if (items.length > limit) items = items.slice(items.length - limit);
+    },
+    drain: () => {
+      const out = items;
+      items = [];
+      return out;
+    },
+  };
+}
+
 /** What one inbound frame means to us. */
 export type WireEvent =
   | { kind: "open" }

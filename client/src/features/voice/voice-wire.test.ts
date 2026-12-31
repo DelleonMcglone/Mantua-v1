@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   audioChunkMessage,
   commitMessage,
+  createBacklog,
   readWireMessage,
   SAMPLE_RATE,
   socketUrl,
@@ -85,4 +86,13 @@ test("anything unrecognised is ignored rather than guessed at", () => {
   ]) {
     assert.deepEqual(readWireMessage(raw), { kind: "ignore" }, raw);
   }
+});
+
+test("audio captured before the socket opens is kept in order, oldest dropped past the limit", () => {
+  const backlog = createBacklog<string>(3);
+  assert.deepEqual(backlog.drain(), []);
+  for (const chunk of ["a", "b", "c", "d"]) backlog.push(chunk);
+  assert.deepEqual(backlog.drain(), ["b", "c", "d"]);
+  // Drained once: nothing is ever sent twice.
+  assert.deepEqual(backlog.drain(), []);
 });
