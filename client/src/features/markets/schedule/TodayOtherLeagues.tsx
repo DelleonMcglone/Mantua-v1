@@ -22,13 +22,10 @@ export function TodayOtherLeagues({ onOpenLeague }: { onOpenLeague: (sport: Spor
     <Card data-testid="today-league-matches" className="p-4">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
         <h2 className="text-[14px] font-semibold">Today&apos;s League Matches</h2>
-        {rows.some((r) => r.sport.coverage === "soon") && (
-          <p className="text-[11px] text-text-mute">
-            {rows.some((r) => r.sport.coverage === "launch")
-              ? "Markets on NFL games. Other leagues are schedules only."
-              : "Schedules only. No markets yet."}
-          </p>
-        )}
+        {/* Holds whether or not any market is funded. */}
+        <p className="text-[11px] text-text-mute">
+          Schedules and scores. A game's market shows on its card once it opens.
+        </p>
       </div>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((row) => {
