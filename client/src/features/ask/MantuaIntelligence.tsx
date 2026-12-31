@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button.tsx";
 import { api } from "@/lib/api.ts";
 import { usd } from "@/lib/format.ts";
 import { useAgentPortfolio } from "@/features/agent/use-agent-portfolio.ts";
-import { SPORTS } from "@/features/markets/sports.ts";
 import { agentCardView, type AgentCardAction } from "./agent-card-core.ts";
 
 interface Props {
@@ -17,9 +16,6 @@ interface Props {
   /** The existing Agent tab in Profile & Portfolio. */
   onManageAgent: () => void;
 }
-
-/** Leagues whose games can be traded on Mantua today; the rest are schedules. */
-const TRADABLE = SPORTS.filter((s) => s.coverage === "launch").map((s) => s.label);
 
 /**
  * The home page's compact intelligence section: two actions, in place of
@@ -51,10 +47,11 @@ export function MantuaIntelligence({
           <p className="text-[13px] leading-snug text-text-dim">
             Analyze today's games, probabilities and markets.
           </p>
+          {/* True whether or not any market is funded: no league is named
+              as tradable while its games can still be pending. */}
           <p className="text-[11px] leading-snug text-text-mute" data-testid="research-coverage">
-            {TRADABLE.length > 0
-              ? `Markets you can trade: ${TRADABLE.join(", ")}. Other leagues show schedules, facts and odds, with markets on games that have a sportsbook line.`
-              : "Leagues show schedules, facts and odds."}
+            Leagues show schedules, facts and odds. A game can be traded once its market opens.
+            Until then its card reads Market pending.
           </p>
           <div className="mt-auto pt-1">
             <Button size="sm" className="h-10 md:h-9" onClick={onStartResearch}>

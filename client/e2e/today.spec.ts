@@ -13,7 +13,9 @@ test("the home page lists every league playing today, the NFL first, and each op
   await launchApp(page);
   const section = page.getByTestId("today-league-matches");
   await expect(section).toContainText("Today's League Matches");
-  await expect(section).toContainText("Markets on NFL games. Other leagues are schedules only.");
+  await expect(section).toContainText(
+    "Schedules and scores. A game's market shows on its card once it opens.",
+  );
 
   const all = section.getByTestId("today-league");
   // The NFL first, then college basketball as one row and soccer as one

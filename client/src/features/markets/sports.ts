@@ -49,7 +49,7 @@ export const SPORTS: Sport[] = [
   {
     id: "nfl",
     label: "NFL",
-    blurb: "Moneylines on every NFL game.",
+    blurb: "NFL games, each with a moneyline market once it opens.",
     logo: `${LEAGUE_LOGOS}/nfl.png`,
     icon: FootballIcon,
     coverage: "launch",
