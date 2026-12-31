@@ -17,6 +17,11 @@ async function speak(page: Page, said: string, opts: { partial?: string } = {}):
   await mic.hover();
   await page.mouse.down();
   await expect(mic).toHaveAttribute("data-phase", "listening");
+  // Before any word comes back the box says it is listening.
+  await expect(page.getByTestId("command-input")).toHaveAttribute(
+    "placeholder",
+    "Listening... keep holding and speak",
+  );
 
   if (opts.partial !== undefined) {
     await page.evaluate((text) => {
@@ -115,6 +120,11 @@ test("a mis-press submits nothing and says nothing; a silent press offers the re
   await mic.hover();
   await page.mouse.down();
   await expect(mic).toHaveAttribute("data-phase", "listening");
+  // Before any word comes back the box says it is listening.
+  await expect(page.getByTestId("command-input")).toHaveAttribute(
+    "placeholder",
+    "Listening... keep holding and speak",
+  );
   await page.waitForTimeout(400);
   await page.mouse.up();
   await expect(page.getByTestId("voice-notice")).toContainText("I didn't catch that");
@@ -135,6 +145,11 @@ test("a failing microphone falls back to typing and stops offering itself", asyn
   await mic.hover();
   await page.mouse.down();
   await expect(mic).toHaveAttribute("data-phase", "listening");
+  // Before any word comes back the box says it is listening.
+  await expect(page.getByTestId("command-input")).toHaveAttribute(
+    "placeholder",
+    "Listening... keep holding and speak",
+  );
   await page.evaluate(() => {
     window.__mantuaVoice?.fail("permission_denied");
   });

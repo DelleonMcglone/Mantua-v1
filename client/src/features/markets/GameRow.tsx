@@ -89,6 +89,16 @@ export function GameRow({
         {typeof event.homeWinProbabilityBps === "number" && (
           <ProbabilityTag liveOdds={event.liveOdds} />
         )}
+        {/* As on every other league's card: a game with no market of its
+            own says so. A finished game will never have one. */}
+        {!event.liveOdds && !final && (
+          <span
+            data-testid="market-pending"
+            className="ml-auto rounded-[3px] bg-chip px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-mute"
+          >
+            Market pending
+          </span>
+        )}
       </div>
       {rows.map(({ team, side, score }) => (
         <div key={side} className="flex items-center gap-2.5 py-1">

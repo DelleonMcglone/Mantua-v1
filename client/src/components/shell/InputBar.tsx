@@ -50,7 +50,14 @@ export function InputBar({ onSubmit, placeholder }: Props) {
   });
   const heard = transcriptText(voice.transcript);
   const speaking = voice.phase === "listening" || voice.phase === "starting";
-  const shown = speaking && heard !== "" ? heard : value;
+  // The words stay on screen through the moment after release, while the
+  // tail of the sentence settles, instead of blinking back to the draft.
+  const hearing = speaking || voice.phase === "settling";
+  const shown = hearing && heard !== "" ? heard : value;
+  // The transcription service answers only once it has a couple of
+  // seconds of audio, so a held button with no words yet says it is
+  // listening rather than looking idle.
+  const waiting = hearing && heard === "" && value === "";
 
   return (
     <div className="border-t border-border-soft px-3 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom))] md:px-5 md:pt-3.5 md:pb-4">
@@ -70,7 +77,14 @@ export function InputBar({ onSubmit, placeholder }: Props) {
           enterKeyHint="send"
           autoCapitalize="sentences"
           aria-label="Ask Mantua anything or type a trade command"
-          placeholder={placeholder ?? "Ask Mantua anything or type a trade command..."}
+          placeholder={
+            waiting
+              ? voice.phase === "settling"
+                ? "Finishing up..."
+                : "Listening... keep holding and speak"
+              : (placeholder ?? "Ask Mantua anything or type a trade command...")
+          }
+          data-voice-phase={voice.phase}
           data-testid="command-input"
           className={`min-w-0 flex-1 bg-transparent border-none outline-none text-[16px] md:text-[13px] ${
             speaking && voice.transcript.partial !== "" ? "text-text-dim italic" : "text-text"
